@@ -4,7 +4,7 @@ MindooDB is a database that people share: documents and files that are on the de
 through a server that cannot read them. This package has all of it for Flutter and Dart, with its own small library inside. No other
 program has to run on the device, and no account with anybody is needed.
 
-> **Not public yet.** This repository is private and version 0.0.1 is for trying it out. Names may still change. All rights
+> **Not public yet.** This repository is private and version 0.0.2 is for trying it out. Names may still change. All rights
 > reserved, Mindoo GmbH; there is no licence for apps that are released.
 
 ## Add it to an app
@@ -16,7 +16,7 @@ dependencies:
   mindoodb:
     git:
       url: https://github.com/klehmann/mindoodb-sdk-flutter
-      ref: 0.0.1
+      ref: 0.0.2
 ```
 
 `flutter pub get` needs a git that may read this repository. The library for each platform is in the package and gets into the app by
@@ -51,6 +51,8 @@ cd example && flutter run
 
 ## Good to know
 
+- The data is in the directory you name, as SQLite with SQLCipher. The password protects the private keys, from which the keys of
+  the databases come. [Where it is, the format, another password, backups](GUIDE.md#your-data-on-the-device).
 - The library adds about 24 MB to an app for a phone.
 - Everything runs on other threads, so scrolling stays smooth. There are no isolates to manage.
 - It works in `flutter test` and in programs in Dart without Flutter as well, on a Mac.

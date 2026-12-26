@@ -91,6 +91,8 @@ abstract class Mindoo implements RustOpaqueInterface {
     required String update,
   });
 
+  Future<void> changePassword({required String old, required String new_});
+
   /// The documents that changed after a place, each once and as it is now.
   /// `{ "docs": [..], "next": place, "more": whether there is more now }`
   Future<String> changesSince({
@@ -289,6 +291,12 @@ abstract class Mindoo implements RustOpaqueInterface {
 
   Future<List<OwnDevice>> waitingDevices();
 
+  Future<ViewWalk> walk({
+    required String db,
+    required String design,
+    required String options,
+  });
+
   /// Until `unfollow` with the same name, which has to be a new one. `false` comes first, once no
   /// change is missed any more.
   Stream<bool> watch({required String name, required String db});
@@ -313,6 +321,11 @@ abstract class Mindoo implements RustOpaqueInterface {
     required String name,
     required String mimeType,
   });
+}
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ViewWalk>>
+abstract class ViewWalk implements RustOpaqueInterface {
+  Future<String> ask({required String request});
 }
 
 /// Another device of the tenant.

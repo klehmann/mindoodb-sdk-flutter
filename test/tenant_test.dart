@@ -59,6 +59,82 @@ void main() {
     expect([for (final r in open.rows) r.place], ['1', '2', '2.1', '2.2']);
     expect((open.rows[1].isOpen, open.next), (true, null));
 
+    Future<List<Object?>> shown(ViewPage page) async => [
+      for (final r in (await people.view(design, page: page)).rows) r.value ?? r.values['name'],
+    ];
+    expect(await shown(const ViewPage(openLevels: 1, count: 2)), ['France', 'Cleo']);
+    expect(await shown(const ViewPage(key: 'spain')), ['Spain']);
+    expect(await shown(const ViewPage(category: 'Spain', startsWith: 'b')), ['Ben']);
+    expect(await shown(const ViewPage(from: 'G', to: 'T')), ['Spain']);
+    expect(await shown(ViewPage(ids: [ada], allOpen: true)), ['Spain', 'Zoe']);
+
+    // Step by step.
+    String? label(ViewRow? r) => (r?.value ?? r?.values['name']) as String?;
+    final nav = await people.navigate(design);
+    expect([label(await nav.next()), label(await nav.next()), label(await nav.next()), label(await nav.current())], [
+      'France',
+      'Spain',
+      null,
+      'Spain',
+    ]);
+    expect([label(await nav.lastChild()), label(await nav.previousSibling()), label(await nav.parent())], ['Zoe', 'Ben', 'Spain']);
+    await nav.expandAll();
+    expect(await nav.rows(backwards: true).map(label).toList(), ['Zoe', 'Ben', 'Spain', 'Cleo', 'France']);
+    final inSpain = (await nav.category(['Spain']))!;
+    expect([...(await nav.children(inSpain)).map(label)], ['Ben', 'Zoe']);
+    expect([...(await nav.categories(from: 'G')).map(label)], ['Spain']);
+    final ben = (await nav.documents(of: inSpain, startsWith: 'b')).single;
+    expect([ben.path, ben.siblings, ben.isSelected], [['Spain'], 2, false]);
+    await nav.select([ben.entry], withCategories: true);
+    expect((await nav.selection()).others, {ben.entry, inSpain.entry});
+    expect(await nav.rows(selectedOnly: true).map(label).toList(), ['Spain', 'Ben']);
+    await nav.setExpansion(await nav.expansion());
+    expect(label(await nav.goTo(ben.place)), 'Ben');
+    final abe = await people.create({'name': 'Abe', 'country': 'Spain', 'age': 5});
+    expect(await nav.update(), (added: 1, removed: 0));
+    expect((await nav.current())?.place, '2.2');
+    expect((await nav.documentIds('people')).length, 4);
+    final inOrder = await nav.sorted([ben.entry, (origin: 'people', id: abe)]);
+    expect([for (final e in inOrder) e.id], [abe, ben.id]);
+    expect([for (final r in await nav.rowsOf(ben.entry)) r.place], ['2.2']);
+    expect((await nav.root()).totals['age'], 120);
+    nav.close();
+    final list2 = await people.merge(design, [
+      ['Spain'],
+      ['France'],
+    ]);
+    final top = await list2.page(count: 3);
+    expect([...top.rows.map(label)], ['Abe', 'Ben', 'Cleo']);
+    expect([...(await list2.page(after: top.next)).rows.map(label)], ['Zoe']);
+    expect(await list2.count(), 4);
+    expect(label(await list2.goToCursor(top.rows[1].cursor!)), 'Ben');
+    await people.delete(abe);
+
+    await team['guests'].create({'name': 'Gil', 'country': 'Spain', 'age': 1});
+    final both = {
+      ...design,
+      'sources': [
+        {'db': 'people'},
+        {'db': 'guests'},
+      ],
+    };
+    final spain = await people.view(both, page: const ViewPage(category: 'Spain'));
+    expect([for (final r in spain.rows) r.origin], ['people', 'guests', 'people']);
+
+    // Also from another tenant.
+    final south = await Tenant.create('${dir.path}/south', label: 'South', name: 'anna/south', password: 'secret');
+    await south['people'].create({'name': 'Sam', 'country': 'Spain', 'age': 4});
+    final across = {
+      ...design,
+      'sources': [
+        {'db': 'people'},
+        {'db': 'people', 'tenant': south.id, 'origin': 'south'},
+      ],
+    };
+    final sum = await people.view(across, page: const ViewPage(key: 'Spain', allOpen: true));
+    expect(sum.rows.first.totals['age'], 80);
+    expect([for (final r in sum.rows.skip(1)) r.origin], ['people', 'south', 'people']);
+
     // The same for a view.
     final page = people.observeView(design).firstWhere((p) => p.rows.length == 3);
     final dora = await people.create({'name': 'Dora', 'country': 'Peru', 'age': 1});
@@ -80,6 +156,19 @@ void main() {
     expect(File('${dir.path}/copy').readAsStringSync(), 'hello');
     await team.pause();
     team.close();
+  });
+
+  test('another password', () async {
+    final at = '${dir.path}/t';
+    final team = await Tenant.create(at, label: 'Our team', name: 'anna/team', password: 'old');
+    final id = await team['notes'].create({'title': 'Milk'});
+    await expectLater(team.changePassword(from: 'wrong', to: 'new'), fails);
+    await team.changePassword(from: 'old', to: 'new');
+    team.close();
+    await expectLater(Tenant.open(at, password: 'old'), fails);
+    final again = await Tenant.open(at, password: 'new');
+    expect((await again['notes'].document(id))?['title'], 'Milk');
+    again.close();
   });
 
   test('wrong password', () async {

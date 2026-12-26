@@ -2,6 +2,7 @@
     <!-- For syncing with a server. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
+        android:allowBackup="false"
         android:label="notes_flutter"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

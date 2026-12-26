@@ -107,6 +107,10 @@ class Tenant {
   String? get server => _core.server();
   bool get isAdmin => _core.isAdmin();
 
+  /// Only on this device, and nobody else learns of it. The data stays as it is: the password protects the keys to it.
+  /// If the app is ended meanwhile, either the old or the new one is right.
+  Future<void> changePassword({required String from, required String to}) => _core.changePassword(old: from, new_: to);
+
   /// Puts the tenant on a server. [user] is the identity file of somebody who may create tenants
   /// there.
   Future<void> publish(String url, {String? user, String? password}) => _core.publish(url: url, user: user, password: password);

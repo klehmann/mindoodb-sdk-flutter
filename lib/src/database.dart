@@ -6,6 +6,8 @@ import 'rust/api.dart' as rust;
 import 'tenant.dart';
 import 'values.dart';
 
+part 'navigator.dart';
+
 typedef Json = Map<String, dynamic>;
 
 /// A document in the result of a query.
@@ -90,14 +92,43 @@ typedef History = ({List<Change> changes, int? next});
 
 /// Which rows of a view.
 class ViewPage {
-  const ViewPage({this.toggled = const {}, this.allOpen = false, this.category, this.after, this.count = 50});
+  const ViewPage({
+    this.toggled = const {},
+    this.allOpen = false,
+    this.openLevels = 0,
+    this.category,
+    this.key,
+    this.from,
+    this.to,
+    this.startsWith,
+    this.ids,
+    this.after,
+    this.count = 50,
+  });
 
   /// The [ViewRow.entry] of the categories somebody opened, or with [allOpen] those they closed.
   final Set<EntryId> toggled;
   final bool allOpen;
 
-  /// Only what is below this category.
+  /// Also open are the categories of so many levels.
+  final int openLevels;
+
+  /// Only what is below this category, such as `Spain\\Madrid`. No rows if there is none.
   final String? category;
+
+  /// Of what is directly below [category], or at the top, only those with this value: that of a category,
+  /// or of a document in the first sorted column. Texts compare without case and accents, dates are texts
+  /// such as `2026-01-31T00:00:00.000Z`.
+  final Object? key;
+
+  /// The same with all values from [from] to [to].
+  final Object? from, to;
+
+  /// The same with all that start so.
+  final String? startsWith;
+
+  /// Only these documents and the categories they are in, whose totals stay those of all.
+  final List<String>? ids;
 
   /// `next` of the page before.
   final String? after;
@@ -106,7 +137,13 @@ class ViewPage {
   Json _json() => {
     'toggled': [for (final e in toggled) {'origin': e.origin, 'id': e.id}],
     'allOpen': allOpen,
+    'openLevels': openLevels,
     'category': category,
+    'key': key,
+    'from': from,
+    'to': to,
+    'startsWith': startsWith,
+    'ids': ids,
     'after': after,
     'count': count,
   };
@@ -125,10 +162,17 @@ class ViewRow {
       values = r['values'] as Json,
       totals = {for (final t in (r['totals'] as Json? ?? {}).entries) t.key: (t.value as num).toDouble()},
       children = r['children'] as int,
-      descendants = r['descendants'] as int;
+      descendants = r['descendants'] as int,
+      siblings = r['siblings'] as int,
+      path = r['path'] as List<Object?>,
+      isSelected = r['isSelected'] as bool?,
+      cursor = r['cursor'] as String?;
 
   /// For [ViewPage.toggled].
   final EntryId entry;
+
+  /// The database of a document, unless the design has another name for it.
+  String get origin => entry.origin;
 
   /// Of the document, or of the category.
   String get id => entry.id;
@@ -143,6 +187,18 @@ class ViewRow {
   final Json values;
   final Map<String, double> totals;
   final int children, descendants;
+
+  /// How many rows are on its level, with itself.
+  final int siblings;
+
+  /// The values of the categories around it, and its own.
+  final List<Object?> path;
+
+  /// From a [ViewNavigator].
+  final bool? isSelected;
+
+  /// From a [MergedList], for [MergedList.goToCursor].
+  final String? cursor;
 }
 
 typedef ViewRows = ({List<ViewRow> rows, String? next});
@@ -290,6 +346,17 @@ class Database {
       yield await view(design, page: page);
     }
   }
+
+  /// To go through a view step by step. [category]: only what is below it; it may also come later. [ids]: only
+  /// these documents and the categories they are in.
+  Future<ViewNavigator> navigate(Json design, {String? category, Only? only, List<String>? ids}) async =>
+      ViewNavigator._(await _walk(design, {'category': category, 'only': only?.name, 'ids': ids}));
+
+  /// The documents of several categories as one list, sorted as in the view: `[['Spain'], ['France', 'Paris']]`.
+  Future<MergedList> merge(Json design, List<List<Object?>> categories, {List<String>? ids}) async =>
+      MergedList._(await _walk(design, {'merge': categories, 'ids': ids}));
+  Future<rust.ViewWalk> _walk(Json design, Json options) =>
+      _core.walk(db: name, design: jsonEncode(design), options: jsonEncode(options));
 
   /// Fields inside of others that queries can ask for on this device, such as `address.city`; the others are
   /// always there. [indexes] make queries fast in databases with very many documents, each for an order or
