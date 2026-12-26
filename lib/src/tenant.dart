@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show ExternalLibrary;
 
+import 'administration.dart';
 import 'database.dart';
 import 'draft.dart';
 import 'library.dart';
@@ -100,6 +101,10 @@ class Tenant {
 
   /// The code of a request that is still waiting.
   static Future<String?> waitingCode(String directory) => rust.waitingCode(dir: directory);
+
+  /// So many seconds the server wants to be left alone, if this device, or others with the same address on the
+  /// internet, asked it too often. Until then [enter] returns null whether somebody let it in or not.
+  static int? secondsToWait(String directory) => rust.secondsToWait(dir: directory);
 
   /// Null as long as nobody let this device in. Asking every 15 seconds is enough, servers limit it. After
   /// `requestToJoin` it needs the address of the `server` once, or what an administrator with another program
@@ -228,6 +233,9 @@ class Tenant {
 
   /// Whether this device has the keys of its person. If an administrator let it in, another one has to approve it.
   Future<bool> isApproved() => _core.isApproved();
+
+  /// Members, groups and rights.
+  Administration get administration => Administration(_core);
 
   /// For comparing before another device approves this one.
   String get deviceCode => _core.deviceCode();

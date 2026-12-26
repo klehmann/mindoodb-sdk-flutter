@@ -329,6 +329,40 @@ void main() {
       expect(await titles(team), ['A', 'B', 'C', 'D']);
     }
 
+    // Groups and rights.
+    final administration = anna.administration;
+    await administration.addToGroup('Editors', ['Ben Miller/Acme']);
+    final group = (await administration.groups()).single;
+    expect((group.name, group.members.single), ('editors', 'cn=Ben Miller/o=Acme'));
+    expect(await administration.access(), isNull);
+    await administration.setAccess(const Access(change: false, delete: false, undelete: false));
+    expect((await administration.access('notes'))!.change, isFalse);
+    const conditions = [
+      {'key': 'title', 'op': 'equals', 'value': 'A'},
+    ];
+    final rule = await administration.setRule(
+      const AccessRule(AccessOperation.change, database: 'notes', groups: ['Editors'], conditions: conditions),
+    );
+    final stored = (await administration.rules()).single;
+    expect((stored.id, stored.groups.single, stored.allow), (rule, 'Editors', true));
+    expect(stored.conditions, conditions);
+    expect(await administration.setRule(stored), rule);
+    await expectLater(cleo.administration.deleteRule(rule), fails);
+    for (final team in [anna, ben, cleo]) {
+      await team.sync(['notes']);
+    }
+    final first = (await anna['notes'].query(sortBy: const [Sort.ascending('title')])).first.id;
+    Future<bool> may(Tenant team) => team['notes'].can(AccessOperation.change, id: first, fields: {'title': 'A'});
+    expect((await may(ben), await may(cleo), await cleo['notes'].can(AccessOperation.create)), (true, false, true));
+    await expectLater(cleo['notes'].update(first, {'title': 'Z'}), fails);
+    await administration.clearAccess();
+    // Somebody leaves.
+    await administration.removeMember('Cleo Jones/Acme', wipe: true);
+    final left = (await administration.members()).singleWhere((m) => m.name == 'cn=Cleo Jones/o=Acme');
+    expect((left.isMe, left.devices.single.isRemoved, left.devices.single.shallWipe), (false, true, true));
+    await anna.sync();
+    await expectLater(cleo.sync(), fails);
+
     // A device is taken back.
     await ben.removeOwnDevice((await ben.ownDevices()).single);
     await ben.sync();

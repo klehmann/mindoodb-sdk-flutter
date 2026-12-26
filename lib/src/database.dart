@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'administration.dart';
 import 'query.dart';
 import 'rust/api.dart' as rust;
 import 'tenant.dart';
@@ -269,6 +270,18 @@ class Database {
   Future<void> change(String id, Json update) => _core.changeDoc(db: name, id: id, update: jsonEncode(update));
   Future<void> delete(String id) => _core.deleteDoc(db: name, id: id);
   Future<void> undelete(String id) => _core.undeleteDoc(db: name, id: id);
+
+  /// Whether the person at this device may do it, without doing it: for a button that is missing otherwise.
+  /// [AccessOperation.create] with the fields, others with the id of the document, [AccessOperation.change] also with the
+  /// fields that change. Without them it is about any document, and rules with conditions are left out.
+  Future<bool> can(AccessOperation what, {String? id, Json? fields}) async =>
+      await manage(_core, 'can', {
+            'operation': what.name,
+            'database': name,
+            'id': id,
+            'fields': fields == null ? null : jsonDecode(encodeValues(fields)),
+          })
+          as bool;
 
   // ---- queries
 

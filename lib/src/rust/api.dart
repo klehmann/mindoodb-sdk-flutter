@@ -50,6 +50,9 @@ Future<String?> waitingRequest({required String dir}) =>
 Future<String?> waitingCode({required String dir}) =>
     RustLib.instance.api.crateApiWaitingCode(dir: dir);
 
+int? secondsToWait({required String dir}) =>
+    RustLib.instance.api.crateApiSecondsToWait(dir: dir);
+
 Future<Mindoo?> enter({
   required String dir,
   required String password,
@@ -241,6 +244,8 @@ abstract class Mindoo implements RustOpaqueInterface {
   Future<List<JoinRequest>> joinRequests();
 
   Future<String> label();
+
+  Future<String> manage({required String request});
 
   static Future<Mindoo> open({required String dir, required String password}) =>
       RustLib.instance.api.crateApiMindooOpen(dir: dir, password: password);
