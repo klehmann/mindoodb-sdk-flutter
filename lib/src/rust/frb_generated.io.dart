@@ -158,6 +158,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<JoinRequest> dco_decode_list_join_request(dynamic raw);
 
   @protected
+  List<LocalDatabase> dco_decode_list_local_database(dynamic raw);
+
+  @protected
   List<OwnDevice> dco_decode_list_own_device(dynamic raw);
 
   @protected
@@ -165,6 +168,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  LocalDatabase dco_decode_local_database(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -344,6 +350,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<JoinRequest> sse_decode_list_join_request(SseDeserializer deserializer);
 
   @protected
+  List<LocalDatabase> sse_decode_list_local_database(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<OwnDevice> sse_decode_list_own_device(SseDeserializer deserializer);
 
   @protected
@@ -351,6 +362,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  LocalDatabase sse_decode_local_database(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -559,6 +573,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_local_database(
+    List<LocalDatabase> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_own_device(
     List<OwnDevice> self,
     SseSerializer serializer,
@@ -572,6 +592,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Uint8List self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_local_database(LocalDatabase self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);

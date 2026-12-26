@@ -248,6 +248,97 @@ void main() {
     team.close();
   });
 
+  test('databases on this device', () async {
+    final at = '${dir.path}/local';
+    final team = await Tenant.create(at, label: 'Our team', name: 'anna/team', password: 'secret');
+    Future<List<(String, int)>> here() async => [for (final d in await team.databases()) (d.name, d.unsent)];
+    for (final db in ['notes', 'films']) {
+      await team[db].create({'title': db});
+    }
+    expect(await here(), [('films', 1), ('notes', 1)]);
+    await expectLater(team.deleteDatabase('notes'), throwsA(anything));
+    await team.deleteDatabase('notes', unsentToo: true);
+    expect(await here(), [('films', 1)]);
+    await expectLater(team.deleteFromDevice(), throwsA(anything));
+    await team.deleteFromDevice(anyway: true);
+    expect(Tenant.exists(at), false);
+  });
+
+  // At a server that runs already: see interop/joining.sh.
+  final server = Platform.environment['MINDOODB_SERVER_URL'];
+  test('all ways into a tenant', skip: server == null ? 'no MINDOODB_SERVER_URL' : null, timeout: const Timeout(Duration(minutes: 3)), () async {
+    Future<Tenant> enter(String name, {String? server}) async {
+      for (var i = 0; i < 30; i++) {
+        if (await Tenant.enter('${dir.path}/$name', password: 'secret', server: server) case final team?) return team;
+        await Future<void>.delayed(const Duration(seconds: 3));
+      }
+      throw StateError('nobody let $name in');
+    }
+
+    Future<String> ask(String at, String name, String device) =>
+        Tenant.requestToJoin('${dir.path}/$at', name: name, password: 'secret', device: device);
+    Future<List<Object?>> titles(Tenant team) async {
+      expect((await team.sync(['notes'])).refused, 0);
+      return [for (final row in await team['notes'].query(sortBy: const [Sort.ascending('title')])) row['title']];
+    }
+
+    Future<void> add(Tenant team, String title) async {
+      await team['notes'].create({'title': title});
+      expect((await team.sync(['notes'])).refused, 0);
+    }
+
+    final environment = Platform.environment;
+    final anna = await Tenant.create('${dir.path}/anna', label: 'Our team', name: 'Anna Smith/Acme', password: 'secret');
+    final user = await File(environment['MINDOODB_SERVER_USER']!).readAsString();
+    await anna.publish(server!, user: user, password: environment['MINDOODB_SERVER_PASSWORD']!);
+    await add(anna, 'A');
+
+    // A device of her own, without an administrator.
+    final request = await ask('tablet', 'Anna Smith/Acme', 'Tablet');
+    expect(await Tenant.waitingRequest('${dir.path}/tablet'), request);
+    final seen = await anna.readRequest(request);
+    expect((seen.device, seen.isOwnName, seen.code), ('Tablet', true, await Tenant.waitingCode('${dir.path}/tablet')));
+    expect(await anna.canAddDevices(), isTrue);
+    await anna.addOwnDevice(request);
+    final tablet = await enter('tablet', server: server);
+    expect((await tablet.isApproved(), tablet.isAdmin), (true, false));
+    expect(await titles(tablet), ['A']);
+    await add(tablet, 'B');
+    expect([for (final d in await anna.ownDevices()) (d.label, d.code)], [('Tablet', tablet.deviceCode)]);
+
+    // Somebody else: the administrator lets them in, and they add a device themselves.
+    final from = await ask('ben', 'Ben Miller/Acme', 'Phone');
+    await expectLater(anna.addOwnDevice(from), fails);
+    await anna.decideRequest(await anna.readRequest(from), accept: true);
+    final ben = await enter('ben', server: server);
+    expect(await titles(ben), ['A', 'B']);
+    await ben.addOwnDevice(await ask('ben-2', 'Ben Miller/Acme', 'Tablet'));
+    final second = await enter('ben-2', server: server);
+    expect(await titles(second), ['A', 'B']);
+    await add(second, 'C');
+
+    // With a link for one person.
+    final link = await anna.invite(person: 'Cleo Jones/Acme');
+    await Tenant.askToJoin('${dir.path}/cleo', link: link, name: 'Cleo Jones/Acme', password: 'secret', device: 'Phone');
+    final waiting = (await anna.joinRequests()).single;
+    expect((waiting.name, waiting.isProven, waiting.problems.length), ('cn=Cleo Jones/o=Acme', true, 0));
+    await anna.decideRequest(waiting, accept: true);
+    final cleo = await enter('cleo');
+    await add(cleo, 'D');
+    for (final team in [cleo, ben, anna, tablet]) {
+      expect(await titles(team), ['A', 'B', 'C', 'D']);
+    }
+
+    // A device is taken back.
+    await ben.removeOwnDevice((await ben.ownDevices()).single);
+    await ben.sync();
+    expect(await ben.ownDevices(), isEmpty);
+    await expectLater(second.sync(['notes']), fails);
+    for (final team in [anna, tablet, ben, second, cleo]) {
+      team.close();
+    }
+  });
+
   // With a server: `cargo run --release -p mdb-server --example team -- DIR` prints a link and lets everyone in.
   final link = Platform.environment['MINDOODB_LINK'];
   test('joining and syncing', skip: link == null ? 'no MINDOODB_LINK' : null, timeout: const Timeout(Duration(minutes: 2)), () async {

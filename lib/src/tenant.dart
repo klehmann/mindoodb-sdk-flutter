@@ -81,12 +81,31 @@ class Tenant {
     return rust.askToJoin(dir: directory, link: link, name: name, password: password, device: device);
   }
 
+  /// Asks to be let into a tenant without a link. Returns a text without secrets for a device that can let this one
+  /// in, to show as QR code or to send: one of the same person (`addOwnDevice` there), or an administrator's
+  /// (`readRequest` there). Then `enter` with the address of the server.
+  static Future<String> requestToJoin(
+    String directory, {
+    required String name,
+    required String password,
+    required String device,
+    rust.Storage storage = rust.Storage.encrypted,
+  }) async {
+    await rust.setStorage(dir: directory, storage: storage);
+    return rust.requestToJoin(dir: directory, name: name, password: password, device: device);
+  }
+
+  /// What [requestToJoin] returned, as long as it is waiting.
+  static Future<String?> waitingRequest(String directory) => rust.waitingRequest(dir: directory);
+
   /// The code of a request that is still waiting.
   static Future<String?> waitingCode(String directory) => rust.waitingCode(dir: directory);
 
-  /// Null as long as nobody let this device in.
-  static Future<Tenant?> enter(String directory, {required String password}) async {
-    final core = await rust.enter(dir: directory, password: password);
+  /// Null as long as nobody let this device in. Asking every 15 seconds is enough, servers limit it. After
+  /// `requestToJoin` it needs the address of the `server` once, or what an administrator with another program
+  /// answered, `mdb://join-response/…`.
+  static Future<Tenant?> enter(String directory, {required String password, String? server}) async {
+    final core = await rust.enter(dir: directory, password: password, server: server);
     return core == null ? null : Tenant._(core);
   }
 
@@ -168,13 +187,46 @@ class Tenant {
 
   // ---- people and devices
 
-  /// A link with which people can ask to join. [label] is a note for administrators.
-  Future<String> invite({String? label, int days = 7}) => _core.invite(label: label, days: days);
+  /// A link with which people can ask to join. `label` is a note for administrators. With a `person`, such as `Ben
+  /// Miller/Acme`, it is only for them and needs no code: whoever has the link is taken for them.
+  Future<String> invite({String? label, int days = 7, String? person}) => _core.invite(label: label, days: days, person: person);
+
+  /// What `requestToJoin` returned on another device. Compare the `code`, then decide.
+  Future<rust.JoinRequest> readRequest(String text) => _core.readRequest(text: text);
   Future<List<rust.JoinRequest>> joinRequests() => _core.joinRequests();
   Future<void> decideRequest(rust.JoinRequest request, {required bool accept}) =>
       _core.decideJoinRequest(id: request.id, accept: accept);
 
-  /// Whether this device has the keys of its person. A second device gets them from the first.
+  /// The databases of the tenant that this device has something of, each with how many changes are not on the server yet.
+  /// There may be more on the server.
+  Future<List<rust.LocalDatabase>> databases() => _core.databases();
+
+  /// Deletes a database from this device, with its files and what drafts changed in it. It stays on the server and with
+  /// others, and comes back when `sync` gets its name. Fails if there are changes that are not on the server, unless
+  /// `unsentToo`: they are lost then.
+  Future<void> deleteDatabase(String name, {bool unsentToo = false}) => _core.deleteDatabase(db: name, unsentToo: unsentToo);
+
+  /// Deletes all of the tenant from this device, also the keys. The server and others keep what they have, but this
+  /// device has to join again. Fails if there are changes that are not on the server, or if this device founded the
+  /// tenant and so has the only keys of its administrator, unless `anyway`. Then nothing can be done with this object.
+  Future<void> deleteFromDevice({bool anyway = false}) => _core.deleteTenant(anyway: anyway);
+
+  /// Whether this device may add others of the same person. Administrators can take that right.
+  Future<bool> canAddDevices() => _core.canAddDevices();
+
+  /// Lets another device of the same person in, without an administrator, and gives it the keys. `request` is what
+  /// `requestToJoin` returned there. Whoever has that device can read all that this person can, so take the request
+  /// from its screen, or compare the code of `readRequest` first.
+  Future<void> addOwnDevice(String request) => _core.addOwnDevice(request: request);
+
+  /// Those that were added with `addOwnDevice`.
+  Future<List<rust.OwnDevice>> ownDevices() => _core.ownDevices();
+
+  /// From the next `sync` on it gets nothing any more. If it was stolen, an administrator has to remove it: it can
+  /// add devices itself.
+  Future<void> removeOwnDevice(rust.OwnDevice device) => _core.removeOwnDevice(id: device.id);
+
+  /// Whether this device has the keys of its person. If an administrator let it in, another one has to approve it.
   Future<bool> isApproved() => _core.isApproved();
 
   /// For comparing before another device approves this one.

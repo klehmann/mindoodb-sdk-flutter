@@ -6,7 +6,7 @@
 import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `follow`, `of`
+// These functions are ignored because they are not marked as `pub`: `follow`, `join_request`, `local`, `of`, `own_device`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Source`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`
 
@@ -32,11 +32,33 @@ Future<String> askToJoin({
   device: device,
 );
 
+Future<String> requestToJoin({
+  required String dir,
+  required String name,
+  required String password,
+  required String device,
+}) => RustLib.instance.api.crateApiRequestToJoin(
+  dir: dir,
+  name: name,
+  password: password,
+  device: device,
+);
+
+Future<String?> waitingRequest({required String dir}) =>
+    RustLib.instance.api.crateApiWaitingRequest(dir: dir);
+
 Future<String?> waitingCode({required String dir}) =>
     RustLib.instance.api.crateApiWaitingCode(dir: dir);
 
-Future<Mindoo?> enter({required String dir, required String password}) =>
-    RustLib.instance.api.crateApiEnter(dir: dir, password: password);
+Future<Mindoo?> enter({
+  required String dir,
+  required String password,
+  String? server,
+}) => RustLib.instance.api.crateApiEnter(
+  dir: dir,
+  password: password,
+  server: server,
+);
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileReader>>
 abstract class FileReader implements RustOpaqueInterface {
@@ -75,6 +97,8 @@ abstract class Mindoo implements RustOpaqueInterface {
     required String path,
   });
 
+  Future<void> addOwnDevice({required String request});
+
   Future<String> aggregate({required String db, required String query});
 
   Future<FileWriter> appendFile({
@@ -82,6 +106,8 @@ abstract class Mindoo implements RustOpaqueInterface {
     required String id,
     required String file,
   });
+
+  Future<bool> canAddDevices();
 
   void cancelSync();
 
@@ -126,11 +152,17 @@ abstract class Mindoo implements RustOpaqueInterface {
   /// names `draft:ID/NAME`. Returns the id.
   Future<String> createDraft({String? label});
 
+  Future<List<LocalDatabase>> databases();
+
   Future<void> decideDevice({required String id, required bool approve});
 
   Future<void> decideJoinRequest({required String id, required bool accept});
 
+  Future<void> deleteDatabase({required String db, required bool unsentToo});
+
   Future<void> deleteDoc({required String db, required String id});
+
+  Future<void> deleteTenant({required bool anyway});
 
   String deviceCode();
 
@@ -198,7 +230,7 @@ abstract class Mindoo implements RustOpaqueInterface {
     required int limit,
   });
 
-  Future<String> invite({String? label, required int days});
+  Future<String> invite({String? label, required int days, String? person});
 
   bool isAdmin();
 
@@ -219,17 +251,23 @@ abstract class Mindoo implements RustOpaqueInterface {
     required String file,
   });
 
+  Future<List<OwnDevice>> ownDevices();
+
   Future<void> pause();
 
   Future<void> publish({required String url, String? user, String? password});
 
   Future<String> query({required String db, required String query});
 
+  Future<JoinRequest> readRequest({required String text});
+
   Future<void> removeFile({
     required String db,
     required String id,
     required String file,
   });
+
+  Future<void> removeOwnDevice({required String id});
 
   Future<void> restoreDoc({
     required String db,
@@ -382,6 +420,9 @@ class JoinRequest {
   /// It came through the link of this very person.
   final bool isProven;
 
+  /// It names the person at this device, who can add it without an administrator: `addOwnDevice`.
+  final bool isOwnName;
+
   /// Why it cannot be accepted. Empty if it can.
   final List<String> problems;
 
@@ -391,6 +432,7 @@ class JoinRequest {
     required this.device,
     required this.code,
     required this.isProven,
+    required this.isOwnName,
     required this.problems,
   });
 
@@ -401,6 +443,7 @@ class JoinRequest {
       device.hashCode ^
       code.hashCode ^
       isProven.hashCode ^
+      isOwnName.hashCode ^
       problems.hashCode;
 
   @override
@@ -413,10 +456,32 @@ class JoinRequest {
           device == other.device &&
           code == other.code &&
           isProven == other.isProven &&
+          isOwnName == other.isOwnName &&
           problems == other.problems;
 }
 
-/// A further device of the person at this one.
+/// A database of which there is something on this device.
+class LocalDatabase {
+  final String name;
+
+  /// So many changes of documents and files are not on the server, also those in drafts.
+  final int unsent;
+
+  const LocalDatabase({required this.name, required this.unsent});
+
+  @override
+  int get hashCode => name.hashCode ^ unsent.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LocalDatabase &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          unsent == other.unsent;
+}
+
+/// Another device of the person at this one.
 class OwnDevice {
   final String id;
   final String label;
@@ -535,17 +600,22 @@ class SyncResult {
   final int received;
   final int sent;
 
+  /// The server did not take them, because of the rights there. They stay on this device.
+  final int refused;
+
   /// What came goes on being there, and the next sync goes on from here.
   final bool cancelled;
 
   const SyncResult({
     required this.received,
     required this.sent,
+    required this.refused,
     required this.cancelled,
   });
 
   @override
-  int get hashCode => received.hashCode ^ sent.hashCode ^ cancelled.hashCode;
+  int get hashCode =>
+      received.hashCode ^ sent.hashCode ^ refused.hashCode ^ cancelled.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -554,5 +624,6 @@ class SyncResult {
           runtimeType == other.runtimeType &&
           received == other.received &&
           sent == other.sent &&
+          refused == other.refused &&
           cancelled == other.cancelled;
 }

@@ -45,8 +45,9 @@ class _NotesAppState extends State<NotesApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (store.stage == Stage.waiting) store.enter();
+    _timer = Timer.periodic(const Duration(seconds: 5), (timer) {
+      // Servers answer only a few times in a minute.
+      if (store.stage == Stage.waiting && timer.tick % 3 == 0) store.enter();
       if (store.stage == Stage.notes) store.sync();
     });
   }
