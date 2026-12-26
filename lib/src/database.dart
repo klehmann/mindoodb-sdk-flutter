@@ -1,0 +1,368 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'query.dart';
+import 'rust/api.dart' as rust;
+import 'tenant.dart';
+import 'values.dart';
+
+typedef Json = Map<String, dynamic>;
+
+/// A document in the result of a query.
+class Doc {
+  Doc._(Json r)
+    : id = r['docId'] as String,
+      fields = r['fields'] as Json,
+      nearness = (r['nearness'] as num?)?.toDouble(),
+      distance = (r['distance'] as num?)?.toDouble(),
+      includes = r['includes'] as Json?,
+      related = r['related'] as Json?;
+  final String id;
+  final Json fields;
+
+  /// For [Near]: 1 has the same direction, 0 has nothing to do with it.
+  final double? nearness;
+
+  /// For [Geo.around]: meters to the point.
+  final double? distance;
+
+  /// The documents of `include`, by the names there: a row, `null` or a list of rows, each with `docId` and `fields`.
+  final Json? includes;
+
+  /// The numbers of `related`, by the names there.
+  final Json? related;
+  dynamic operator [](String field) => fields[field];
+}
+
+class Hit {
+  Hit._(Json r) : id = r['docId'] as String, score = (r['score'] as num).toDouble();
+  final String id;
+  final double score;
+}
+
+/// A document that changed; see [Database.changedDocuments].
+class ChangedDocument {
+  ChangedDocument._(Json r)
+    : id = r['docId'] as String,
+      deleted = r['deleted'] as bool,
+      date = DateTime.fromMillisecondsSinceEpoch(r['at'] as int),
+      fields = r['fields'] as Json?;
+  final String id;
+  final bool deleted;
+  final DateTime date;
+
+  /// Null if it was deleted, or if its key is not here.
+  final Json? fields;
+}
+
+/// [next] is for `since` in the next call; with [more] there are more right now.
+typedef ChangedDocuments = ({List<ChangedDocument> docs, String next, bool more});
+
+/// A file of a document.
+class Attachment {
+  Attachment._(Json r)
+    : id = r['attachmentId'] as String,
+      fileName = r['fileName'] as String,
+      mimeType = r['mimeType'] as String,
+      size = r['size'] as int;
+  final String id, fileName, mimeType;
+  final int size;
+}
+
+/// A change of a document.
+class Change {
+  Change._(Json r)
+    : id = r['id'] as String,
+      kind = r['kind'] as String,
+      date = DateTime.fromMillisecondsSinceEpoch(r['at'] as int),
+      by = r['by'] as String,
+      deleted = r['deleted'] as bool;
+  final String id, kind;
+  final DateTime date;
+
+  /// Empty if the device is not known here.
+  final String by;
+  final bool deleted;
+}
+
+/// [next] is where the next page starts.
+typedef History = ({List<Change> changes, int? next});
+
+/// Which rows of a view.
+class ViewPage {
+  const ViewPage({this.toggled = const {}, this.allOpen = false, this.category, this.after, this.count = 50});
+
+  /// The [ViewRow.entry] of the categories somebody opened, or with [allOpen] those they closed.
+  final Set<EntryId> toggled;
+  final bool allOpen;
+
+  /// Only what is below this category.
+  final String? category;
+
+  /// `next` of the page before.
+  final String? after;
+  final int count;
+
+  Json _json() => {
+    'toggled': [for (final e in toggled) {'origin': e.origin, 'id': e.id}],
+    'allOpen': allOpen,
+    'category': category,
+    'after': after,
+    'count': count,
+  };
+}
+
+typedef EntryId = ({String origin, String id});
+
+class ViewRow {
+  ViewRow._(Json r)
+    : entry = (origin: r['origin'] as String, id: r['id'] as String),
+      isCategory = r['isCategory'] as bool,
+      isOpen = r['isOpen'] as bool,
+      level = r['level'] as int,
+      place = r['place'] as String,
+      value = r['value'],
+      values = r['values'] as Json,
+      totals = {for (final t in (r['totals'] as Json? ?? {}).entries) t.key: (t.value as num).toDouble()},
+      children = r['children'] as int,
+      descendants = r['descendants'] as int;
+
+  /// For [ViewPage.toggled].
+  final EntryId entry;
+
+  /// Of the document, or of the category.
+  String get id => entry.id;
+  final bool isCategory, isOpen;
+  final int level;
+
+  /// Such as `2.1.4`
+  final String place;
+
+  /// Of a category.
+  final Object? value;
+  final Json values;
+  final Map<String, double> totals;
+  final int children, descendants;
+}
+
+typedef ViewRows = ({List<ViewRow> rows, String? next});
+
+/// A file that is open. It stays as it is now, whatever happens to its document.
+class ReadableFile {
+  ReadableFile._(this._core);
+  final rust.FileReader _core;
+  late final int size = _core.size();
+
+  /// At most [count] bytes from [start] on: fewer at the end of the file, none behind it.
+  Future<Uint8List> read(int start, int count) => _core.read(start: start, length: count);
+
+  /// The rest of the file from [start] on, read as fast as somebody takes the pieces.
+  Stream<Uint8List> pieces([int start = 0]) async* {
+    for (var at = start; at < size;) {
+      final piece = await read(at, 256 * 1024);
+      at += piece.length;
+      yield piece;
+    }
+  }
+
+  void close() => _core.dispose();
+}
+
+/// One database of a tenant.
+class Database {
+  Database(this._core, this.name);
+  final rust.Mindoo _core;
+  final String name;
+
+  static List<T> _list<T>(Object? list, T Function(Json) of) => [for (final r in list as List) of(r as Json)];
+  static Json? _object(String? json) => json == null ? null : jsonDecode(json) as Json;
+
+  // ---- documents
+
+  /// Returns the id of the new document.
+  Future<String> create(Json fields) => _core.createDoc(db: name, fields: encodeValues(fields));
+
+  /// Null if there is no such document.
+  Future<Json?> document(String id) async => _object(await _core.doc(db: name, id: id));
+
+  /// Sets these fields and leaves the others alone. `null` takes one away.
+  Future<void> update(String id, Json fields) => _core.updateDoc(db: name, id: id, fields: encodeValues(fields));
+
+  /// Several changes as one, all or nothing:
+  ///
+  /// ```dart
+  /// await films.edit(id, (film) => film
+  ///   ..set('title', 'The Sea')
+  ///   ..add('likes')
+  ///   ..append('tags', ['blue']));
+  /// ```
+  /// [since] is the text that was on the screen: what others wrote in the meantime stays.
+  Future<void> edit(String id, void Function(Edits) change, {EditableText? since}) {
+    final edits = Edits();
+    change(edits);
+    return _core.editDoc(db: name, id: id, steps: edits.encode(), since: since?.version);
+  }
+
+  /// A text to be edited. Null if there is no such document.
+  Future<EditableText?> text(String id, Object field) async => switch (_object(await _core.text(db: name, id: id, field: jsonEncode(field)))) {
+    final text? => EditableText.fromJson(text),
+    null => null,
+  };
+
+  /// Changes in the format of `applyDocumentUpdate` of the TypeScript variant. [edit] is easier.
+  Future<void> change(String id, Json update) => _core.changeDoc(db: name, id: id, update: jsonEncode(update));
+  Future<void> delete(String id) => _core.deleteDoc(db: name, id: id);
+  Future<void> undelete(String id) => _core.undeleteDoc(db: name, id: id);
+
+  // ---- queries
+
+  /// ```dart
+  /// final films = await db.query(where: field('likes') > 10, sortBy: [Sort.descending('likes')], limit: 20);
+  /// ```
+  /// [text] searches for words, [near] for vectors; see [enableSearch]. [geo] finds places. [more] is for the
+  /// rest that queries of MindooDB can do, such as `include` and `related`.
+  Future<List<Doc>> query({
+    Filter? where,
+    List<Sort> sortBy = const [],
+    String? text,
+    Near? near,
+    Geo? geo,
+    int? limit,
+    int offset = 0,
+    Json more = const {},
+  }) => _query(_json(where, sortBy, text, near, geo, limit, offset, more));
+  static String _json(Filter? where, List<Sort> sortBy, String? text, Near? near, Geo? geo, int? limit, int offset, Json more) => jsonEncode({
+    if (where != null) 'filter': where.json,
+    if (sortBy.isNotEmpty) 'sortBy': sortBy,
+    if (text != null) 'text': {'query': text},
+    'near': ?near,
+    'geo': ?geo,
+    'limit': ?limit,
+    'offset': offset,
+    ...more,
+  });
+  Future<List<Doc>> _query(String query) async =>
+      _list((jsonDecode(await _core.query(db: name, query: query)) as Json)['rows'], Doc._);
+
+  /// The result now and after every change, for a list on the screen.
+  Stream<List<Doc>> observe({
+    Filter? where,
+    List<Sort> sortBy = const [],
+    String? text,
+    Near? near,
+    Geo? geo,
+    int? limit,
+    int offset = 0,
+    Json more = const {},
+  }) async* {
+    final query = _json(where, sortBy, text, near, geo, limit, offset, more);
+    await for (final _ in follow(_core, (id) => _core.watchQuery(name: id, db: name, query: query), andNow: true)) {
+      yield await _query(query);
+    }
+  }
+
+  /// Something changed, here or by a sync.
+  Stream<void> get changes => follow(_core, (id) => _core.watch(name: id, db: name));
+
+  /// The documents that changed since the last time, each once and as it is now, to keep something else up
+  /// to date, such as a search index of the system or a server of your own. Keep `next` for the next time;
+  /// it is only good for the database on this device. Without [since] all documents come.
+  Future<ChangedDocuments> changedDocuments({String? since, int limit = 200}) async {
+    final r = jsonDecode(await _core.changesSince(db: name, after: since, limit: limit)) as Json;
+    return (docs: _list(r['docs'], ChangedDocument._), next: r['next'] as String, more: r['more'] as bool);
+  }
+
+  /// Totals by groups.
+  Future<Json> aggregate(Json query) async => jsonDecode(await _core.aggregate(db: name, query: jsonEncode(query))) as Json;
+
+  /// A page of documents below categories. [design] is as in `queryView` of the TypeScript variant.
+  /// The rows stay on this device, so the next time only reads what changed. Views that nobody asks for
+  /// any more go by themselves.
+  Future<ViewRows> view(Json design, {ViewPage page = const ViewPage()}) async {
+    final r = jsonDecode(await _core.view(db: name, design: jsonEncode(design), page: jsonEncode(page._json()))) as Json;
+    return (rows: _list(r['rows'], ViewRow._), next: r['next'] as String?);
+  }
+
+  /// The page now and after every change, for a list on the screen.
+  Stream<ViewRows> observeView(Json design, {ViewPage page = const ViewPage()}) async* {
+    final changes = follow(_core, (id) => _core.watchView(name: id, db: name, design: jsonEncode(design)), andNow: true);
+    await for (final _ in changes) {
+      yield await view(design, page: page);
+    }
+  }
+
+  /// Fields inside of others that queries can ask for on this device, such as `address.city`; the others are
+  /// always there. [indexes] make queries fast in databases with very many documents, each for an order or
+  /// for places: `[['state', 'date'], ['lat', 'lng']]`. To be said at each start.
+  Future<void> enableQueries([List<String> fields = const [], List<List<String>> indexes = const []]) =>
+      _core.setFields(db: name, config: jsonEncode({'include': fields, 'indexes': indexes}));
+
+  /// Which fields can be searched on this device; none stands for all. To be said at each start.
+  /// [vectors] are fields for [Near]. Without others only these are searched.
+  Future<void> enableSearch([List<String> fields = const [], List<String> vectors = const []]) =>
+      _core.setSearch(db: name, config: jsonEncode({'include': fields, 'vectors': vectors}));
+
+  /// The best documents first.
+  Future<List<Hit>> search(String words, {int limit = 50}) async =>
+      _list(jsonDecode(await _core.search(db: name, words: words, limit: limit)), Hit._);
+
+  // ---- history
+
+  /// Changes of a document, the oldest first.
+  Future<History> history(String id, {int from = 0, int limit = 50}) async {
+    final r = jsonDecode(await _core.history(db: name, id: id, from: from, limit: limit)) as Json;
+    return (changes: _list(r['changes'], Change._), next: r['next'] as int?);
+  }
+
+  /// The document as it was after a change.
+  Future<Json?> documentAfter(String id, Change change) async => _object(await _core.docAfter(db: name, id: id, change: change.id));
+
+  /// The document reads as it did after a change. What came in between stays in its history.
+  Future<void> restore(String id, Change change) => _core.restoreDoc(db: name, id: id, change: change.id);
+
+  // ---- files
+
+  Future<List<Attachment>> files(String id) async => _list(jsonDecode(await _core.files(db: name, id: id)), Attachment._);
+
+  /// Of any size. Returns the id of the file.
+  Future<String> addFileFrom(String id, String path, {required String fileName, required String mimeType}) =>
+      _core.addFileFrom(db: name, id: id, name: fileName, mimeType: mimeType, path: path);
+  Future<String> addFile(String id, Uint8List bytes, {required String fileName, required String mimeType}) =>
+      _core.addFile(db: name, id: id, name: fileName, mimeType: mimeType, bytes: bytes);
+  Future<Uint8List> readFile(String id, String file) => _core.file(db: name, id: id, file: file);
+
+  /// Bytes [start] until [end].
+  Future<Uint8List> readFileRange(String id, String file, int start, int end) =>
+      _core.fileRange(db: name, id: id, file: file, start: start, end: end);
+
+  /// For reading here and there, or piece by piece.
+  Future<ReadableFile> openFile(String id, String file) async => ReadableFile._(await _core.openFile(db: name, id: id, file: file));
+
+  /// Adds a file that comes piece by piece, from a camera or the network. If [pieces] breaks off,
+  /// nothing of it stays.
+  Future<String> addFileStream(String id, Stream<List<int>> pieces, {required String fileName, required String mimeType}) async =>
+      _upload(pieces, await _core.writeFile(db: name, id: id, name: fileName, mimeType: mimeType));
+
+  /// More at the end of a file. There is no other way to change one: add the new version and remove
+  /// the old.
+  Future<void> appendToFile(String id, String file, Stream<List<int>> pieces) async =>
+      _upload(pieces, await _core.appendFile(db: name, id: id, file: file));
+
+  static Future<String> _upload(Stream<List<int>> pieces, rust.FileWriter writer) async {
+    try {
+      // Waits for the disk, so nothing piles up.
+      await for (final piece in pieces) {
+        await writer.write(bytes: piece);
+      }
+      return await writer.finish();
+    } catch (_) {
+      await writer.cancel();
+      rethrow;
+    } finally {
+      writer.dispose();
+    }
+  }
+
+  Future<void> saveFile(String id, String file, String path) => _core.saveFile(db: name, id: id, file: file, path: path);
+  Future<void> removeFile(String id, String file) => _core.removeFile(db: name, id: id, file: file);
+}
