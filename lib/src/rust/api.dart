@@ -14,6 +14,10 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 bool hasTenant({required String dir}) =>
     RustLib.instance.api.crateApiHasTenant(dir: dir);
 
+/// Deletes what a tenant left in this directory, without its password. Nobody may have it open.
+Future<void> deleteAt({required String dir}) =>
+    RustLib.instance.api.crateApiDeleteAt(dir: dir);
+
 /// Before there is a tenant in this directory.
 Future<void> setStorage({required String dir, required Storage storage}) =>
     RustLib.instance.api.crateApiSetStorage(dir: dir, storage: storage);
@@ -186,6 +190,8 @@ abstract class Mindoo implements RustOpaqueInterface {
     required String change,
   });
 
+  Future<String> documents({required String db, required String request});
+
   /// What a draft changed, by database.
   Future<String> draftChanges({required String draft, String? db});
 
@@ -204,6 +210,11 @@ abstract class Mindoo implements RustOpaqueInterface {
     required String id,
     required String steps,
     String? since,
+  });
+
+  Future<Uint8List> exportDocs({
+    required String db,
+    required List<String> docs,
   });
 
   Future<Uint8List> file({
@@ -231,6 +242,11 @@ abstract class Mindoo implements RustOpaqueInterface {
     required String id,
     required int from,
     required int limit,
+  });
+
+  Future<List<String>> importDocs({
+    required String db,
+    required List<int> archive,
   });
 
   Future<String> invite({String? label, required int days, String? person});

@@ -37,6 +37,43 @@ class Doc {
   dynamic operator [](String field) => fields[field];
 }
 
+/// Somebody who can read a document that not everybody can read.
+class Reader {
+  Reader._(Json r) : id = r['id'] as String, label = r['label'] as String?, isDevice = r['isDevice'] as bool;
+
+  /// The name of a person, such as `cn=Anna Smith/o=Acme`, or the key of a device.
+  final String id;
+  final String? label;
+  final bool isDevice;
+}
+
+/// Two people set the same field without knowing of each other.
+class Conflict {
+  Conflict._(Json r)
+    : field = r['field'] as String,
+      date = DateTime.fromMillisecondsSinceEpoch(r['at'] as int),
+      values = r['values'] as List;
+
+  /// Such as `rows[0].name`
+  final String field;
+  final DateTime date;
+
+  /// The one that the document shows comes first.
+  final List<Object?> values;
+}
+
+/// A file whose words only the app can read; see [Database.readFiles].
+class UnreadFile {
+  UnreadFile._(Json r)
+    : docId = r['docId'] as String,
+      id = r['attachmentId'] as String,
+      fileName = r['fileName'] as String,
+      mimeType = r['mimeType'] as String,
+      size = r['size'] as int;
+  final String docId, id, fileName, mimeType;
+  final int size;
+}
+
 class Hit {
   Hit._(Json r) : id = r['docId'] as String, score = (r['score'] as num).toDouble();
   final String id;
@@ -236,8 +273,11 @@ class Database {
 
   // ---- documents
 
-  /// Returns the id of the new document.
-  Future<String> create(Json fields) => _core.createDoc(db: name, fields: encodeValues(fields));
+  /// Returns the id of the new document. With [readers] only they and the person at this device can read it, not even
+  /// the administrator. They are people of the tenant, by their names.
+  Future<String> create(Json fields, {List<String>? readers}) async => readers == null
+      ? await _core.createDoc(db: name, fields: encodeValues(fields))
+      : await _ask('create', {'fields': jsonDecode(encodeValues(fields)), 'readers': readers}) as String;
 
   /// Null if there is no such document.
   Future<Json?> document(String id) async => _object(await _core.doc(db: name, id: id));
@@ -282,6 +322,76 @@ class Database {
             'fields': fields == null ? null : jsonDecode(encodeValues(fields)),
           })
           as bool;
+
+  Future<Object?> _ask(String what, Json more) async =>
+      jsonDecode(await _core.documents(db: name, request: jsonEncode({'do': what, ...more})));
+
+  // ---- who may read
+
+  /// Null if everybody can read it who can read the database.
+  Future<List<Reader>?> readers(String id) async => switch (await _ask('readers', {'id': id})) {
+    null => null,
+    final all => _list(all, Reader._),
+  };
+
+  /// They can read all of it from now on, with its history and files. Only for documents that have readers.
+  Future<void> addReaders(String id, List<String> names) => _ask('addReaders', {'id': id, 'readers': names});
+
+  /// They keep what they have, but cannot read what is written from now on.
+  Future<void> removeReaders(String id, List<String> names) => _ask('removeReaders', {'id': id, 'readers': names});
+
+  // ---- copies
+
+  /// Copies a document into this or another database, also one of another tenant that is open. Returns the id of the
+  /// copy. [keepId]: if it is there already, both are merged. [history]: with all changes, and not only as it is now.
+  /// [readers]: as in [create].
+  Future<String> copy(String id, Database to, {bool keepId = false, bool history = false, List<String>? readers}) async =>
+      await _ask('copy', {
+            'id': id,
+            'to': to.name,
+            'tenant': to._core.tenantId(),
+            'sameId': keepId,
+            'history': history,
+            'readers': readers,
+          })
+          as String;
+
+  /// Documents with their history and files, for a file of your own. It is not encrypted: whoever has it can read them.
+  Future<Uint8List> exportDocuments(List<String> ids) => _core.exportDocs(db: name, docs: ids);
+
+  /// Takes in what [exportDocuments] returned and returns the ids. What is there already is merged with it.
+  Future<List<String>> importDocuments(Uint8List archive) => _core.importDocs(db: name, archive: archive);
+
+  // ---- earlier, and at the same time
+
+  /// The database as it was, only for reading. Dates are what the devices said when they wrote; with [confirmed] only
+  /// what a server had received by then counts.
+  Database asOf(DateTime date, {bool confirmed = false}) =>
+      Database(_core, 'past${confirmed ? '.trusted' : ''}:${date.millisecondsSinceEpoch}/$name');
+
+  /// Fields that nobody has decided about yet. Setting such a field decides. Texts and counters merge and have none.
+  Future<List<Conflict>> conflicts(String id) async => _list(await _ask('conflicts', {'id': id}), Conflict._);
+
+  // ---- words in files
+
+  /// Asks the app for the words in files it has not read yet, such as PDFs, so that [search] finds them. For databases
+  /// with `enableSearch([], files: true)`, before searching or after a sync. [text] returns null if there is nothing to
+  /// read. If it fails, the file comes again the next time; returns how many those are.
+  Future<int> readFiles(Future<String?> Function(UnreadFile file) text) async {
+    var (after, left) = ('', 0);
+    while (true) {
+      final files = _list(await _ask('unreadFiles', {'after': after, 'limit': 50}), UnreadFile._);
+      if (files.isEmpty) return left;
+      after = files.last.id;
+      for (final file in files) {
+        try {
+          await _ask('takeFileText', {'file': file.id, 'text': await text(file)});
+        } catch (_) {
+          left++;
+        }
+      }
+    }
+  }
 
   // ---- queries
 
@@ -378,9 +488,12 @@ class Database {
       _core.setFields(db: name, config: jsonEncode({'include': fields, 'indexes': indexes}));
 
   /// Which fields can be searched on this device; none stands for all. To be said at each start.
-  /// [vectors] are fields for [Near]. Without others only these are searched.
-  Future<void> enableSearch([List<String> fields = const [], List<String> vectors = const []]) =>
-      _core.setSearch(db: name, config: jsonEncode({'include': fields, 'vectors': vectors}));
+  /// [vectors] are fields for [Near]. Without others only these are searched. [files]: also the words in files,
+  /// which the app reads with [readFiles].
+  Future<void> enableSearch(List<String> fields, {List<String> vectors = const [], bool files = false}) => _core.setSearch(
+    db: name,
+    config: jsonEncode({'include': fields, 'vectors': vectors, 'attachments': files, 'enabled': files}),
+  );
 
   /// The best documents first.
   Future<List<Hit>> search(String words, {int limit = 50}) async =>

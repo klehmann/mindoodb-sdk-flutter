@@ -231,7 +231,9 @@ With the reach `network` nothing leaves the network. The other device must have 
 And in the sections below: [find words](#words), [find what means the same](#near-in-meaning), [find places](#near-on-the-map),
 [categories with totals](#categories-and-totals), also
 [across tenants](#across-tenants), [join documents](#documents-that-belong-together),
-[the history of a document](#history), [try out changes](#drafts), [attach files](#files-that-travel-with-your-documents),
+[the history of a document](#history), [try out changes](#drafts),
+[documents only for some people](#only-for-some-people), [copies](#copies-and-documents-in-a-file),
+[earlier states and conflicts](#as-it-was-and-at-the-same-time), [attach files](#files-that-travel-with-your-documents),
 [where the data is, and in which format](#your-data-on-the-device), [another password](#the-password).
 
 ### Which documents
@@ -260,6 +262,23 @@ await db.enableSearch(['title', 'text']);
 final hits = await db.search('invoice'); // ids, the best first
 final open = await db.query(where: field('open').equals(true), sortBy: [Sort.relevance], text: 'invoice');
 ```
+
+#### Words in files
+
+A PDF or a scan can be found by its words, too. MindooDB does not read such files itself: the app does, once for each file, and the words stay
+in the index of the device.
+
+```dart
+await db.enableSearch(['title'], files: true);
+await db.readFiles((file) async => file.mimeType == 'application/pdf'
+    ? wordsOfPdf(await db.readFile(file.docId, file.id))
+    : null);
+final hits = await db.search('invoice');
+```
+
+`wordsOfPdf` stands for a library of your choice.
+
+Call it before searching or after a sync; without new files it does nothing. If reading a file fails, it comes again the next time.
 
 ### Categories and totals
 
@@ -528,7 +547,7 @@ time.
 
 ```dart
 await db.create({'title': 'Sea', 'year': 2024, 'meaning': numbers}); // a Float32List
-await db.enableSearch([], ['meaning']);
+await db.enableSearch([], vectors: ['meaning']);
 final found = await db.query(where: field('year') > 2020, near: Near('meaning', question, limit: 10));
 ```
 
@@ -607,6 +626,56 @@ await draft.commit('products', [id]); // only this document
 ```
 
 `drafts()` has those that are still open, also after the app was closed.
+
+### Only for some people
+
+Who can read a database can read its documents. A document can have readers of its own instead. Everybody else, the administrator and the
+server included, only sees that there is one:
+
+```dart
+final id = await notes.create({'title': 'Salaries'}, readers: ['Ben Miller/Acme']);
+await notes.addReaders(id, ['Carla Jones/Acme']);
+final people = await notes.readers(id); // null for a document without readers of its own
+```
+
+Whoever creates it is always one of them, so `readers: []` is for this person alone. `removeReaders` keeps what comes from now on from
+somebody; what they have, they keep. If all readers lose their keys for good, nobody can open the document again.
+
+### Copies, and documents in a file
+
+`copy` takes a document to another database, also to one of another tenant that is open in the app:
+
+```dart
+final copy = await notes.copy(id, team['archive']);
+await notes.copy(id, team['archive'], keepId: true, history: true);
+```
+
+Without options the copy is a new document as it is now. With its id and history it is the same document in another place: copying again
+brings what is new. `exportDocuments` puts documents with their history and files into bytes to keep, and `importDocuments` takes them in
+again. They are not encrypted.
+
+### As it was, and at the same time
+
+`asOf` is the database at an earlier time, for all calls that read:
+
+```dart
+final yesterday = db.asOf(DateTime.now().subtract(const Duration(days: 1)));
+final then = await yesterday.query(where: field('open').equals(true));
+```
+
+It goes by the clocks of the devices. If somebody could gain from a wrong clock, say `confirmed`: then only what a server had received by
+that time counts.
+
+Texts and counters merge when two people change them at the same time. Of other values the document shows one, the same on all devices, and
+`conflicts` has the rest:
+
+```dart
+for (final conflict in await db.conflicts(id)) {
+  print('${conflict.field} ${conflict.values}'); // the one shown comes first
+}
+```
+
+Setting the field again decides, and the conflict is gone.
 
 ## Values that merge
 
@@ -799,3 +868,5 @@ await team.deleteFromDevice();
 Afterwards the device has to join again, as a new one. This fails, too, if there are unsent changes. It also fails on the device that founded
 the tenant, because only that one has the administrator's keys: without them nobody can let others in any more. `anyway` deletes it all the
 same. Your own files in the directory stay.
+
+If nobody knows the password any more, `Tenant.delete` takes the directory and needs none. It does not ask about unsent changes.

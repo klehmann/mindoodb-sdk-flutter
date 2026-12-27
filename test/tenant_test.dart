@@ -455,6 +455,49 @@ void main() {
     await expectLater(changed.query(), fails);
   });
 
+  test('more with documents', () async {
+    final dir = await Directory.systemTemp.createTemp('mindoodb');
+    addTearDown(() => dir.delete(recursive: true));
+    final team = await Tenant.create('${dir.path}/t', label: 'Our team', name: 'anna/team', password: 'secret');
+    final (notes, others, again) = (team['notes'], team['others'], team['again']);
+    final mine = await notes.create({'title': 'Mine'}, readers: []);
+    expect([for (final r in (await notes.readers(mine))!) r.isDevice], [false]);
+    await expectLater(notes.addReaders(mine, ['nobody/team']), throwsA(anything));
+    final id = await notes.create({'title': 'One', 'state': atomic('new')});
+    expect(await notes.readers(id), isNull);
+
+    Future<void> pause() => Future.delayed(const Duration(milliseconds: 5));
+    await pause();
+    final before = DateTime.now();
+    await pause();
+    final seen = await notes.text(id, 'title');
+    for (final state in ['done', 'late']) {
+      await notes.edit(id, (n) => n.set('state', atomic(state)), since: seen);
+    }
+    final conflict = (await notes.conflicts(id)).single;
+    expect((conflict.field, conflict.values.toSet().containsAll(['done', 'late'])), ('state', true));
+    await notes.update(id, {'state': atomic('done')});
+    expect(await notes.conflicts(id), isEmpty);
+    expect((await notes.asOf(before).document(id))!['state'], 'new');
+    expect(await notes.asOf(before, confirmed: true).document(id), isNull);
+    await expectLater(notes.asOf(before).create({}), throwsA(anything));
+
+    final copy = await notes.copy(id, others);
+    expect((copy == id, (await others.document(copy))!['title']), (false, 'One'));
+    expect(await notes.copy(id, others, keepId: true, history: true), id);
+    await notes.addFile(id, Uint8List.fromList([1, 2, 3]), fileName: 'a.pdf', mimeType: 'application/pdf');
+    expect(await again.importDocuments(await notes.exportDocuments([id])), [id]);
+    expect((await again.files(id)).single.size, 3);
+
+    await notes.enableSearch([], files: true);
+    expect(await notes.readFiles((_) => throw StateError('broken')), 1);
+    expect(await notes.readFiles((f) async => 'cucumber ${(await notes.readFile(f.docId, f.id)).length} ${f.fileName}'), 0);
+    expect([for (final h in await notes.search('cucumber')) h.id], [id]);
+    team.close();
+    await Tenant.delete('${dir.path}/t');
+    expect(Tenant.exists('${dir.path}/t'), isFalse);
+  });
+
   test('vectors', () async {
     final dir = await Directory.systemTemp.createTemp('mindoodb');
     addTearDown(() => dir.delete(recursive: true));
@@ -464,7 +507,7 @@ void main() {
     await add('Cat', 1990, [1, 0, 0.1]);
     await add('Dog', 2000, [1, 0.8, 0]);
     await add('Car', 2010, [0, 1, 0]);
-    await films.enableSearch([], ['meaning']);
+    await films.enableSearch([], vectors: ['meaning']);
     const near = Near('meaning', [1, 0, 0], limit: 2);
     final found = await films.query(near: near);
     expect([for (final d in found) d['title']], ['Cat', 'Dog']);

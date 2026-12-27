@@ -51,6 +51,10 @@ class Tenant {
 
   static bool exists(String directory) => rust.hasTenant(dir: directory);
 
+  /// Deletes a tenant from this device without its password, such as when nobody knows it any more. What was not
+  /// synced is lost. No object of it may be in use.
+  static Future<void> delete(String directory) => rust.deleteAt(dir: directory);
+
   /// Founds a tenant, of which this device is the administrator. People read its [label]; its [id]
   /// is made here and is unique. [name] is the person with their organization, `Anna Smith/Acme` or
   /// `cn=Anna Smith/o=Acme`: rules can then apply to all of Acme. [storage] cannot be changed later.
