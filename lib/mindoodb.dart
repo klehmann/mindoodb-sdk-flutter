@@ -1,7 +1,9 @@
 /// MindooDB for Flutter and Dart. Begin with [Tenant].
 library;
 
+export 'src/admin_key.dart';
 export 'src/administration.dart' hide manage;
+export 'src/recovery.dart';
 export 'src/database.dart';
 export 'src/draft.dart' hide draftsOf;
 export 'src/query.dart';

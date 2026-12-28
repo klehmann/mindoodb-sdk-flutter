@@ -1,6 +1,6 @@
 name: mindoodb
 description: MindooDB for Flutter and Dart, an encrypted database that people share and that works offline.
-version: 0.0.5
+version: 0.0.6
 publish_to: none
 environment:
   sdk: ^3.10.0

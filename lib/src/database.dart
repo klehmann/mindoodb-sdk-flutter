@@ -433,11 +433,10 @@ class Database {
     int? limit,
     int offset = 0,
     Json more = const {},
-  }) async* {
+  }) {
     final query = _json(where, sortBy, text, near, geo, limit, offset, more);
-    await for (final _ in follow(_core, (id) => _core.watchQuery(name: id, db: name, query: query), andNow: true)) {
-      yield await _query(query);
-    }
+    // Not `async*`: there, `cancel` would wait for the next change.
+    return follow(_core, (id) => _core.watchQuery(name: id, db: name, query: query), andNow: true).asyncMap((_) => _query(query));
   }
 
   /// Something changed, here or by a sync.
@@ -463,12 +462,9 @@ class Database {
   }
 
   /// The page now and after every change, for a list on the screen.
-  Stream<ViewRows> observeView(Json design, {ViewPage page = const ViewPage()}) async* {
-    final changes = follow(_core, (id) => _core.watchView(name: id, db: name, design: jsonEncode(design)), andNow: true);
-    await for (final _ in changes) {
-      yield await view(design, page: page);
-    }
-  }
+  Stream<ViewRows> observeView(Json design, {ViewPage page = const ViewPage()}) =>
+      follow(_core, (id) => _core.watchView(name: id, db: name, design: jsonEncode(design)), andNow: true)
+          .asyncMap((_) => view(design, page: page));
 
   /// To go through a view step by step. [category]: only what is below it; it may also come later. [ids]: only
   /// these documents and the categories they are in.

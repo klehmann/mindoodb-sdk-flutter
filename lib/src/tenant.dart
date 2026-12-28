@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show ExternalLibrary;
 
+import 'admin_key.dart';
 import 'administration.dart';
+import 'recovery.dart';
 import 'database.dart';
 import 'draft.dart';
 import 'library.dart';
@@ -118,6 +121,22 @@ class Tenant {
     return core == null ? null : Tenant._(core);
   }
 
+  /// Makes this device one of somebody who has lost all of theirs, with the [help] of two contacts, see [Recovery.help],
+  /// or with one sheet and its password. [password] is a new one for this device. Null if the server wants to be left
+  /// alone: then go on with [enter]. Contacts are renewed: what the two gave is worthless afterwards.
+  static Future<Tenant?> recover(
+    String directory, {
+    required String password,
+    required String device,
+    required List<Help> help,
+    String? server,
+    rust.Storage storage = rust.Storage.encrypted,
+  }) async {
+    await rust.setStorage(dir: directory, storage: storage);
+    final core = await rust.recover(dir: directory, password: password, device: device, help: jsonEncode(help), server: server);
+    return core == null ? null : Tenant._(core);
+  }
+
   String get id => _core.tenantId();
 
   /// What people call the tenant. Only members can read it.
@@ -133,6 +152,8 @@ class Tenant {
   // ---- the server
 
   String? get server => _core.server();
+
+  /// Also while the key is locked, see [adminKey].
   bool get isAdmin => _core.isAdmin();
 
   /// Only on this device, and nobody else learns of it. The data stays as it is: the password protects the keys to it.
@@ -240,6 +261,8 @@ class Tenant {
 
   /// Members, groups and rights.
   Administration get administration => Administration(_core);
+  AdminKey get adminKey => AdminKey(_core);
+  Recovery get recovery => Recovery(_core);
 
   /// For comparing before another device approves this one.
   String get deviceCode => _core.deviceCode();

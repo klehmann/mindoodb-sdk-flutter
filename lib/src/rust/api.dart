@@ -67,6 +67,21 @@ Future<Mindoo?> enter({
   server: server,
 );
 
+/// Makes this device one of somebody who has lost theirs. `help` is `[{ "text", "password" }]`, see `App::recover`.
+Future<Mindoo?> recover({
+  required String dir,
+  required String password,
+  required String device,
+  required String help,
+  String? server,
+}) => RustLib.instance.api.crateApiRecover(
+  dir: dir,
+  password: password,
+  device: device,
+  help: help,
+  server: server,
+);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileReader>>
 abstract class FileReader implements RustOpaqueInterface {
   Future<Uint8List> read({

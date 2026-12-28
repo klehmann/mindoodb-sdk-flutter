@@ -1,0 +1,106 @@
+import 'administration.dart';
+import 'rust/api.dart' as rust;
+import 'database.dart' show Json;
+
+/// What a device can do as administrator.
+enum AdminAccess {
+  /// The person is no administrator.
+  none,
+
+  /// Everything: only this device has the key.
+  whole,
+
+  /// Another device of the person, or the sheet, has to open the key.
+  locked,
+
+  /// Another device was asked and has not answered yet.
+  asked,
+
+  /// The person said no there.
+  refused,
+
+  /// Everything, for a few minutes.
+  open,
+}
+
+class AdminKeyState {
+  AdminKeyState._(Json r)
+    : access = AdminAccess.values.byName(r['access'] as String),
+      openUntil = r['until'] == null ? null : DateTime.fromMillisecondsSinceEpoch(r['until'] as int),
+      devices = List.unmodifiable(r['devices'] as List);
+  final AdminAccess access;
+
+  /// If it is open.
+  final DateTime? openUntil;
+
+  /// The labels of the devices with a part.
+  final List<String> devices;
+}
+
+class AdminKeySheet {
+  AdminKeySheet._(Json r) : code = r['code'] as String, devices = List.unmodifiable(r['devices'] as List);
+
+  /// To print, best as a QR code: nobody can show it again.
+  final String code;
+
+  /// The labels of the devices with a part.
+  final List<String> devices;
+}
+
+/// Another device of the person wants to act as administrator.
+class AdminKeyRequest {
+  AdminKeyRequest._(Json r) : id = r['id'] as String, device = r['device'] as String, reason = r['reason'] as String;
+  final String id;
+
+  /// The label of that device.
+  final String device;
+
+  /// What for, as that device says.
+  final String reason;
+}
+
+/// The key that makes a person administrator. At first it is whole on the device that founded the tenant, and is lost
+/// with it. Once it is shared, each device of the person has a part, and any two open it together, or one with the sheet.
+///
+/// ```dart
+/// final sheet = await phone.adminKey.share(); // after a second device was added: print sheet.code
+///
+/// await tablet.adminKey.ask('Let Ben in'); // later, to be administrator for five minutes
+/// await phone.sync();
+/// for (final request in await phone.adminKey.requests()) {
+///   await phone.adminKey.answer(request, allow: true); // only if the person agrees
+/// }
+/// await tablet.sync(); // now adminKey.state() is open there
+/// ```
+class AdminKey {
+  /// Use `Tenant.adminKey`.
+  const AdminKey(this._core);
+  final rust.Mindoo _core;
+
+  Future<AdminKeyState> state() async => AdminKeyState._(await manage(_core, 'adminKey') as Json);
+
+  /// Gives each device of the person a part, and returns a sheet to print: with it, one device alone can open the key,
+  /// also a new one after all others were lost. Nobody can show it again. It needs the server, a second device, and the
+  /// whole or an open key. Do it again after a device was lost, once that one is removed: all earlier parts and sheets
+  /// are worthless then. A device that is added while the key is open gets a part too.
+  Future<AdminKeySheet> share() async => AdminKeySheet._(await manage(_core, 'shareAdminKey') as Json);
+
+  /// Asks the other devices of the person to open the key here. They show the [reason]. After a `sync` there and one
+  /// here, [state] has the answer. Nobody answers after ten minutes.
+  Future<void> ask(String reason) => manage(_core, 'askForAdminKey', {'reason': reason});
+
+  /// Opens the key with the code of the sheet.
+  Future<void> open(String code) => manage(_core, 'openAdminKey', {'code': code});
+
+  /// Before the five minutes are over.
+  Future<void> lock() => manage(_core, 'lockAdminKey');
+
+  /// What the other devices of the person ask this one, after a `sync`.
+  Future<List<AdminKeyRequest>> requests() async => [
+    for (final r in await manage(_core, 'adminKeyRequests') as List) AdminKeyRequest._(r as Json),
+  ];
+
+  /// Let the person decide: whoever has the other device in hand is administrator then.
+  Future<void> answer(AdminKeyRequest request, {required bool allow}) =>
+      manage(_core, 'answerAdminKey', {'id': request.id, 'allow': allow});
+}
