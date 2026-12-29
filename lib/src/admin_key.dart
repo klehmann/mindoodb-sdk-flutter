@@ -27,8 +27,12 @@ class AdminKeyState {
   AdminKeyState._(Json r)
     : access = AdminAccess.values.byName(r['access'] as String),
       openUntil = r['until'] == null ? null : DateTime.fromMillisecondsSinceEpoch(r['until'] as int),
+      isFounder = r['isFounder'] as bool,
       devices = List.unmodifiable(r['devices'] as List);
   final AdminAccess access;
+
+  /// It is the key of whoever founded the tenant, which can make others administrators, and not one of this device alone.
+  final bool isFounder;
 
   /// If it is open.
   final DateTime? openUntil;

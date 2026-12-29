@@ -274,10 +274,11 @@ class Database {
   // ---- documents
 
   /// Returns the id of the new document. With [readers] only they and the person at this device can read it, not even
-  /// the administrator. They are people of the tenant, by their names.
-  Future<String> create(Json fields, {List<String>? readers}) async => readers == null
+  /// the administrator. They are people of the tenant, by their names. Or with a [key], all who have that one: see
+  /// `Tenant.keys`.
+  Future<String> create(Json fields, {List<String>? readers, String? key}) async => readers == null && key == null
       ? await _core.createDoc(db: name, fields: encodeValues(fields))
-      : await _ask('create', {'fields': jsonDecode(encodeValues(fields)), 'readers': readers}) as String;
+      : await _ask('create', {'fields': jsonDecode(encodeValues(fields)), 'readers': readers, 'key': key}) as String;
 
   /// Null if there is no such document.
   Future<Json?> document(String id) async => _object(await _core.doc(db: name, id: id));

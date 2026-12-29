@@ -4,7 +4,7 @@ MindooDB is a database that people share: documents and files that are on the de
 through a server that cannot read them. This package has all of it for Flutter and Dart, with its own small library inside. No other
 program has to run on the device, and no account with anybody is needed.
 
-> **Early version.** Version 0.0.6 is for trying it out. Names may still change.
+> **Early version.** Version 0.0.7 is for trying it out. Names may still change.
 
 MindooDB has the [Apache License 2.0](LICENSE): apps with it can be sold, and need not be open. `THIRD-PARTY.txt` has the licences of what is
 built in, such as SQLCipher. Apps have to show these to people, usually on a page "Licences".
@@ -18,7 +18,7 @@ dependencies:
   mindoodb:
     git:
       url: https://github.com/klehmann/mindoodb-sdk-flutter
-      ref: 0.0.6
+      ref: 0.0.7
 ```
 
 The library for each platform is in the package and gets into the app by
@@ -51,11 +51,23 @@ The password is in the keychain or keystore.
 cd example && flutter run
 ```
 
+## When an app crashes
+
+An error inside of the library names its place in the source and comes to the app as a `PanicException`. Something worse, such as too little memory, ends the
+app, and the report of the phone has only addresses of this library. The files that turn them into functions and lines are at the
+[release](https://github.com/klehmann/mindoodb-sdk-flutter/releases/tag/0.0.7):
+
+- **iOS:** `mindoodb-flutter-0.0.7-dSYMs.zip`. Give them to Crashlytics, Sentry or whoever collects your reports. For Xcode, put those of the
+  platform into the folder `dSYMs` of the archive before you upload the app.
+- **Android:** `mindoodb-flutter-0.0.7-native-debug-symbols.zip`. Upload it for the version of your app in the Play Console (App bundle
+  explorer › Downloads › Native debug symbols), or ask for
+  one address: `llvm-symbolizer --obj=arm64-v8a/libmindoodb_dart.so 0x11c520c`, a tool of the NDK.
+
 ## Good to know
 
 - The data is in the directory you name, as SQLite with SQLCipher. The password protects the private keys, from which the keys of
   the databases come. [Where it is, the format, another password, backups](GUIDE.md#your-data-on-the-device).
-- The library adds about 25 MB to an app for a phone.
+- The library adds about 26 MB to an app for a phone.
 - Everything runs on other threads, so scrolling stays smooth. There are no isolates to manage.
 - It works in `flutter test` and in programs in Dart without Flutter as well, on a Mac.
 - There is no build for Windows, Linux and the web yet.

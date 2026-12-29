@@ -31,7 +31,7 @@ void main() {
     expect(names(await people.query(sortBy: byName)), ['Ada', 'Ben', 'Cleo']);
     await expectLater(people.query(more: {'filter': {'no': 'expression'}}), fails);
 
-    final grown = (field('age') > 36) & (field('country').equals('Spain') | field('name').contains('cl'));
+    final grown = (field('age') > 36) & (field('country').eq('Spain') | field('name').contains('cl'));
     expect(names(await people.query(where: grown, sortBy: const [Sort.descending('age')], limit: 5)), ['Ben', 'Cleo']);
     expect(names(await people.query(where: ~grown)), ['Ada']);
     expect(names(await people.query(where: field('name').isOneOf(['Ada', 'Eve']))), ['Ada']);
@@ -225,7 +225,7 @@ void main() {
     expect((film['state'], film['likes'], film.date('released'), film.date('none')), ('open', 2, day, null));
     expect(film.bytes('cover'), cover);
 
-    expect(await films.query(where: field('released').equals(day) & (field('released') < DateTime.now().add(const Duration(days: 365)))), hasLength(1));
+    expect(await films.query(where: field('released').eq(day) & (field('released') < DateTime.now().add(const Duration(days: 365)))), hasLength(1));
     final seen = await films.text(id, 'title');
     await films.edit(
       id,
@@ -415,6 +415,144 @@ void main() {
     expect(await ben.ownDevices(), isEmpty);
     await expectLater(second.sync(['notes']), fails);
     for (final team in [anna, tablet, ben, second, cleo]) {
+      team.close();
+    }
+  });
+
+  test('more for administrators', skip: server == null ? 'no MINDOODB_SERVER_URL' : null, timeout: const Timeout(Duration(minutes: 3)), () async {
+    final environment = Platform.environment;
+    final anna = await Tenant.create('${dir.path}/anna', label: 'Our team', name: 'Anna Smith/Acme', password: 'secret');
+    final user = await File(environment['MINDOODB_SERVER_USER']!).readAsString();
+    await anna.publish(server!, user: user, password: environment['MINDOODB_SERVER_PASSWORD']!);
+    Future<Tenant> join(String at, String name) async {
+      final request = await Tenant.requestToJoin('${dir.path}/$at', name: name, password: 'secret', device: 'Laptop');
+      await anna.decideRequest(await anna.readRequest(request), accept: true);
+      await anna.sync();
+      for (var i = 0; i < 30; i++) {
+        if (await Tenant.enter('${dir.path}/$at', password: 'secret', server: server) case final team?) return team;
+        await Future<void>.delayed(const Duration(seconds: 3));
+      }
+      throw StateError('nobody let $name in');
+    }
+
+    final ben = await join('ben', 'Ben Miller/Acme'), cleo = await join('cleo', 'Cleo Jones/Acme');
+    Future<void> sync([List<String> databases = const []]) async {
+      for (final team in [anna, ben, cleo, anna]) {
+        await team.sync(databases);
+      }
+    }
+
+    final Tenant(:administration, :keys, :provisioning, :guests) = anna;
+
+    // Another administrator.
+    final request = await ben.administration.requestToBeAdmin(device: 'Laptop', password: 'secret');
+    final asked = await administration.readAdminRequest(request);
+    expect((asked.name, asked.label, asked.code.isEmpty), ('cn=Ben Miller/o=Acme', 'Laptop', false));
+    await administration.addAdmin(request);
+    await sync();
+    expect(((await ben.adminKey.state()).isFounder, (await anna.adminKey.state()).isFounder, ben.isAdmin), (false, true, true));
+    await ben.administration.addToGroup('Sales', ['Cleo Jones/Acme']);
+    final admin = (await administration.admins()).single;
+    expect((admin.name, admin.status, admin.until, admin.from.year > 2000), ('cn=Ben Miller/o=Acme', AdminStatus.active, null, true));
+    await administration.endAdmin(admin);
+    expect((await administration.admins()).single.status, AdminStatus.ended);
+    await administration.resumeAdmin(admin);
+
+    // A key for some.
+    await keys.create('board', title: 'The board', people: ['Ben Miller/Acme']);
+    final secret = await anna['notes'].create({'title': 'Secret'}, key: 'board');
+    await anna['notes'].create({'title': 'Open'});
+    await sync(['notes']);
+    Future<int> count(Tenant team) async => (await team['notes'].query()).length;
+    expect((await count(ben), await count(cleo)), (2, 1));
+    final key = (await keys.all()).single;
+    expect((key.id, key.title, key.comment, key.people.length, key.isHere), ('board', 'The board', null, 2, true));
+    await keys.share('board', ['Cleo Jones/Acme']);
+    await keys.unshare('board', ['Ben Miller/Acme']);
+    await sync(['notes']);
+    expect(await count(cleo), 2);
+    await administration.setAccess(const Access());
+    await keys.setForDatabase('minutes', 'board');
+    expect(await keys.ofDatabase('minutes'), 'board');
+    await keys.setForDatabase('minutes', null);
+    await keys.delete('board');
+    expect((await keys.all()).length, 0);
+
+    // Erased everywhere.
+    await administration.purge('notes', [secret], reason: 'By mistake');
+    final purge = (await administration.purges()).single;
+    expect((purge.documents.single, purge.reason, purge.date.year > 2000), (secret, 'By mistake', true));
+    await sync(['notes']);
+    expect((await count(anna), await count(cleo)), (1, 1));
+
+    // Links for guests.
+    expect(await guests.access(), null);
+    await guests.setAccess(const GuestAccess());
+    expect((await guests.access())!.maxDays, 90);
+    final report = await anna['notes'].create({'title': 'Report'});
+    await anna['notes'].addFile(report, Uint8List.fromList([72, 105]), fileName: 'a.txt', mimeType: 'text/plain');
+    final read = await guests.createReadLink('notes', report, name: 'Anna', pin: '4711', days: 14, limit: 5);
+    final info = await Guests.read('https://example.org/guest#${read.link}');
+    expect((info.name, info.isUpload), ('Anna', false));
+    await expectLater(
+      Guests.open(read.link, pin: '0000'),
+      throwsA(isA<GuestRefused>().having((e) => (e.isLocked, e.attemptsLeft! > 0), 'refusal', (false, true))),
+    );
+    final content = await Guests.open(read.link, pin: '4711');
+    expect((content.fields['title'], content.files.single.fileName), ('Report', 'a.txt'));
+    expect(content.files.single.data, [72, 105]);
+    final upload = await guests.createUploadLink('gfolders_in', readers: ['Ben Miller/Acme'], name: 'Anna', pin: '4711', days: 14, limit: 5);
+    final sent = await Guests.send(
+      upload.link,
+      pin: '4711',
+      type: 'application',
+      fields: {'title': 'From outside'},
+      files: [GuestFile('b.bin', Uint8List(100000))],
+    );
+    await sync(['gfolders_in']);
+    final got = (await ben['gfolders_in'].document(sent))!;
+    expect((got['title'], got['type'], (await ben['gfolders_in'].files(sent)).single.size), ('From outside', 'application', 100000));
+    final mine = (await guests.links()).firstWhere((l) => l.isUpload);
+    expect((mine.id, mine.isRevoked, mine.until.isAfter(DateTime.now())), (upload.id, false, true));
+    expect((await guests.usage(mine))!.documents, 1);
+    await guests.setPin(mine, '0815');
+    await expectLater(Guests.send(upload.link, pin: '4711', type: 'application', fields: {}), fails);
+    await guests.revoke(mine);
+    expect((await guests.links()).any((l) => l.isUpload && l.isRevoked), true);
+
+    // What programs do.
+    const audience = Audience(groups: ['Sales']);
+    await provisioning.publishApp(const PublishedApp('crm', title: 'Customers', data: {'url': 'https://example.org'}, audience: audience));
+    await provisioning.publishSyncSetup(const SyncSetup('sales', databases: ['customers'], isRequired: true, audience: audience));
+    await provisioning.setService(Service.llm, {'denyUse': true});
+    await administration.setGroupMail('Sales', 'sales@example.org');
+    final mailbox = await administration.createTeamMailbox('Sales');
+    await sync();
+    expect((await provisioning.apps()).single.data, {'url': 'https://example.org'});
+    expect(((await provisioning.myApps()).length, (await cleo.provisioning.myApps()).single.title), (0, 'Customers'));
+    final database = (await cleo.provisioning.myDatabases()).single;
+    expect((database.database, database.isRequired), ('customers', true));
+    expect((await cleo.provisioning.service(Service.llm))!['denyUse'], true);
+    expect((await cleo.administration.groupMails()).single.address, 'sales@example.org');
+    expect((await cleo.administration.teamMailboxes()).single.id, mailbox);
+    await provisioning.publishSyncSetup((await provisioning.syncSetups()).single);
+    await provisioning.withdrawSyncSetup('sales');
+    await provisioning.withdrawApp('crm');
+    await provisioning.setService(Service.llm, null);
+    await administration.setGroupMail('Sales', null);
+    await administration.removeTeamMailbox('Sales');
+    expect(((await provisioning.apps()).length, (await provisioning.syncSetups()).length, await provisioning.service(Service.llm)), (0, 0, null));
+
+    // Servers and databases.
+    await administration.distrustServer((await administration.trustedServers()).single);
+    expect((await administration.trustedServers()).length, 0);
+    await administration.trustServer(server);
+    await administration.setAllowedDatabases(['notes']);
+    expect(await administration.allowedDatabases(), ['notes']);
+    await expectLater(anna['other'].create({}), fails);
+    await administration.setAllowedDatabases(null);
+    expect(await administration.allowedDatabases(), null);
+    for (final team in [anna, ben, cleo]) {
       team.close();
     }
   });

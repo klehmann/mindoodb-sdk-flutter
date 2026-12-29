@@ -1,6 +1,6 @@
-// Comparing makes a filter, so `==` stays what it is: use `equals`.
+// Comparing makes a filter, so `==` stays what it is: use `eq`.
 
-/// Which documents: `(field('likes') > 10) & field('state').equals('open')`.
+/// Which documents: `(field('likes') > 10) & field('state').eq('open')`.
 class Filter {
   const Filter._(this.json);
   final Map<String, Object?> json;
@@ -20,7 +20,8 @@ class Filter {
       Filter._({'kind': 'operation', 'op': op, 'args': [for (final a in args) _of(a).json]});
 
   /// The other side is a value, or a [field] as well.
-  Filter equals(Object? other) => _operation('eq', [this, other]);
+  Filter eq(Object? other) => _operation('eq', [this, other]);
+  Filter neq(Object? other) => _operation('neq', [this, other]);
   Filter operator <(Object other) => _operation('lt', [this, other]);
   Filter operator <=(Object other) => _operation('lte', [this, other]);
   Filter operator >(Object other) => _operation('gt', [this, other]);
@@ -35,7 +36,7 @@ class Filter {
   Filter contains(Object part) => _operation('contains', [this, part]);
   Filter startsWith(Object start) => _operation('startsWith', [this, start]);
   Filter endsWith(Object end) => _operation('endsWith', [this, end]);
-  Filter isOneOf(Iterable<Object?> values) => _operation('or', [false, for (final v in values) equals(v)]);
+  Filter isOneOf(Iterable<Object?> values) => _operation('or', [false, for (final v in values) eq(v)]);
   Filter get exists => _operation('exists', [this]);
   Filter get lowercase => _operation('lower', [this]);
 }

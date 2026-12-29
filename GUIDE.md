@@ -269,6 +269,57 @@ From then on the device gets nothing any more, and nothing new from it counts. W
 tenant when it connects next, and its `sync` fails with a message that says so. A device that never connects again keeps what it has.
 `members()` shows both for each device, also for those that people took back themselves, and `cancelWipe` changes your mind.
 
+### Several administrators
+
+Whoever founded the tenant can make other people administrators, each at one device with a key of its own. They can do all that the founder
+can, but not make others administrators or decide which servers are trusted. Ben asks, and Anna gives it to him:
+
+```dart
+final request = await ben.administration.requestToBeAdmin(device: "Ben's laptop", password: password);
+
+final asked = await anna.administration.readAdminRequest(request); // asked.code: the same as on Ben's screen?
+await anna.administration.addAdmin(request);
+await anna.sync(); // and then Ben
+
+final admin = (await anna.administration.admins()).first;
+await anna.administration.endAdmin(admin, date: lastDay); // without a date: at once
+```
+
+What somebody did as administrator stays when their time is over. `resumeAdmin` gives it back. This is not
+[the same key at several devices](#an-administrator-with-more-than-one-device), which is for the founder alone.
+
+### What administrators can do besides
+
+|  |  |
+| --- | --- |
+| erase documents everywhere | `purge('notes', ids)` |
+| allow only some databases | `setAllowedDatabases(['notes'])` |
+| trust another server | `trustServer(url)` |
+
+- **`purge` is for good.** `delete` leaves the history, so that `undelete` works. `purge` erases documents with their history and files, here
+  at once, and on the server and all other devices with their next sync. Nothing brings them back. `purges` has what was erased.
+- **Allowed databases.** Without a list, everybody can start a database by writing to it. With one, everybody, also administrators, can only
+  open and sync those.
+- **Trusted servers** are those whose word counts for when something was written, see
+  [`confirmed`](#as-it-was-and-at-the-same-time). `publish` adds the server of the tenant.
+
+### Apps, databases and services for people
+
+`provisioning` has what administrators decide for the programs of the others. MindooDB Haven follows it, and your program can, too. Here all
+in the group Sales get a database without looking for it:
+
+```dart
+const sales = Audience(groups: ['Sales']);
+await team.provisioning.publishSyncSetup(const SyncSetup('sales', databases: ['customers'], audience: sales));
+
+// At the start, on every device:
+final mine = await team.provisioning.myDatabases();
+await team.sync([for (final d in mine) d.database]);
+```
+
+`publishApp` and `myApps` do the same for apps, `setService` and `service` for language models, calls and event pages. No server enforces
+any of this: use [rights](#groups-rights-and-people-who-leave) for what people must not see or do.
+
 ### Sync, and how far it is
 
 Call `sync` when the app starts, when it comes to the front, and when the server says that there is something new. The first sync of
@@ -317,7 +368,8 @@ And in the sections below: [find words](#words), [find what means the same](#nea
 [categories with totals](#categories-and-totals), also
 [across tenants](#across-tenants), [join documents](#documents-that-belong-together),
 [the history of a document](#history), [try out changes](#drafts),
-[documents only for some people](#only-for-some-people), [copies](#copies-and-documents-in-a-file),
+[documents only for some people](#only-for-some-people), [links for guests](#links-for-guests),
+[copies](#copies-and-documents-in-a-file),
 [earlier states and conflicts](#as-it-was-and-at-the-same-time), [attach files](#files-that-travel-with-your-documents),
 [where the data is, and in which format](#your-data-on-the-device), [another password](#the-password).
 
@@ -379,7 +431,7 @@ A search index stays on the device and follows every change. Name the fields at 
 ```dart
 await db.enableSearch(['title', 'text']);
 final hits = await db.search('invoice'); // ids, the best first
-final open = await db.query(where: field('open').equals(true), sortBy: [Sort.relevance], text: 'invoice');
+final open = await db.query(where: field('open').eq(true), sortBy: [Sort.relevance], text: 'invoice');
 ```
 
 #### Words in files
@@ -679,7 +731,7 @@ A place is two numbers in degrees, in the fields `lat` and `lng`. A query finds 
 `distance` in meters, and has the closest first. Filters, words and vectors count at the same time, and it works offline.
 
 ```dart
-final near = await db.query(where: field('open').equals(true), geo: Geo.around(52.52, 13.405, radius: 5000), limit: 20);
+final near = await db.query(where: field('open').eq(true), geo: Geo.around(52.52, 13.405, radius: 5000), limit: 20);
 final onMap = await db.query(geo: Geo.within(south: 52.4, west: 13.2, north: 52.6, east: 13.6));
 ```
 
@@ -691,7 +743,7 @@ An invoice has the id of its customer, and its lines have the id of the invoice.
 of the tenant, and `observe` follows changes in all of them.
 
 ```dart
-final found = await team['invoices'].query(where: field('type').equals('invoice'), more: {
+final found = await team['invoices'].query(where: field('type').eq('invoice'), more: {
   'include': {
     'customer': {'db': 'customers', 'cardinality': 'one', 'localKey': 'customer'},
     'lines': {'cardinality': 'many', 'filter': "v.eq(v.field('invoice'), v.parentDocId())"},
@@ -780,6 +832,42 @@ final people = await notes.readers(id); // null for a document without readers o
 Whoever creates it is always one of them, so `readers: []` is for this person alone. `removeReaders` keeps what comes from now on from
 somebody; what they have, they keep. If all readers lose their keys for good, nobody can open the document again.
 
+#### A key for a group of documents
+
+With readers, each document has its own list. If the same people read many documents, give them a key, which has one list for all of them.
+Only administrators can make one, but it stays closed even to them if they are not among the people:
+
+```dart
+await team.keys.create('board', title: 'The board', people: ['Ben Miller/Acme']);
+await notes.create({'title': 'New office'}, key: 'board');
+await team.keys.setForDatabase('minutes', 'board'); // for all new documents there
+```
+
+The person at this device always has it, too. `share` gives it to somebody else, who can then also read what was written before. `unshare`
+takes it back: their devices delete it, and what the others write from then on has a new one. `setForDatabase` needs limits, see
+[`setAccess`](#groups-rights-and-people-who-leave).
+
+### Links for guests
+
+Somebody who is not in the tenant can read one document, or hand some in, with a link and a PIN. An administrator allows it once:
+
+```dart
+await team.guests.setAccess(const GuestAccess()); // at most 90 days and 25 MB for a link
+final made = await team.guests.createReadLink('reports', id, name: 'Anna Smith', pin: pin, days: 14, limit: 5);
+
+// The guest, without a tenant:
+final content = await Guests.open(made.link, pin: pin);
+print('${content.fields['title']} ${content.files.length}');
+```
+
+- **The link has the key**, so the server cannot read what it hands out. Put it after the `#` of an address of yours: browsers do not send
+  that part. Send the PIN another way.
+- **A read link shows a copy** of the document and its files as they are now. Later changes do not get into it.
+- **`createUploadLink`** is for the other direction. What guests hand in with `Guests.send` gets into a database whose name starts with
+  `gfolders_`, readable only for you and the readers you name.
+- **`usage`** asks the server how often a link was used, `revoke` ends it at once. After too many wrong PINs a link is locked until
+  `setPin`. The guest gets `GuestRefused` then, with the attempts that are left.
+
 ### Copies, and documents in a file
 
 `copy` takes a document to another database, also to one of another tenant that is open in the app:
@@ -799,7 +887,7 @@ again. They are not encrypted.
 
 ```dart
 final yesterday = db.asOf(DateTime.now().subtract(const Duration(days: 1)));
-final then = await yesterday.query(where: field('open').equals(true));
+final then = await yesterday.query(where: field('open').eq(true));
 ```
 
 Nothing can be written there. To bring something back, read it there and write it to the database of today:
@@ -866,6 +954,7 @@ pieces, and only a few MB of it are in memory.
 |  |  |
 | --- | --- |
 | Add a file from disk | `addFileFrom(doc, path, …)` |
+| Add what is in memory | `addFile(doc, bytes, …)` |
 | Add what comes piece by piece | `addFileStream(doc, pieces, …)` |
 | Add more at the end | `appendToFile(doc, id, pieces)` |
 | Read all of it | `readFile(doc, id)` |
@@ -951,8 +1040,8 @@ name and the address of the server.
 Leave the files to MindooDB. Another program that writes to them would break the chain of signed changes, and their layout may change with
 a version.
 
-`create` and `askToJoin` can also keep the store without SQLCipher (`storage`, *plain* or *files*), so that MindooDB for Node.js can open it
-too. Documents and files are encrypted then as well, but their ids, times and authors can be read.
+`create` and `askToJoin` can also keep the store without SQLCipher (`storage`, *plain* or *files*), so that programs with the npm package
+`mindoodb` can open it too. Documents and files are encrypted then as well, but their ids, times and authors can be read.
 
 ### The password
 

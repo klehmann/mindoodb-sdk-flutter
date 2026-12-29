@@ -178,6 +178,89 @@ class AccessRule {
 Future<Object?> manage(rust.Mindoo core, String what, [Json more = const {}]) async =>
     jsonDecode(await core.manage(request: jsonEncode({'do': what, ...more})));
 
+DateTime _date(Object? milliseconds) => DateTime.fromMillisecondsSinceEpoch(milliseconds as int);
+
+/// Somebody whom the founder of the tenant made an administrator, at one device.
+class Admin {
+  Admin._(Json r)
+    : id = r['id'] as String,
+      name = r['name'] as String,
+      label = r['label'] as String,
+      status = AdminStatus.values.byName(r['status'] as String),
+      from = _date(r['from']),
+      until = r['until'] == null ? null : _date(r['until']),
+      isThis = r['isThis'] as bool;
+  final String id;
+  final String name;
+
+  /// What the device is called.
+  final String label;
+  final AdminStatus status;
+  final DateTime from;
+  final DateTime? until;
+  final bool isThis;
+}
+
+enum AdminStatus {
+  /// The time has not come.
+  scheduled,
+  active,
+
+  /// Active, and the end is set.
+  ending,
+  ended,
+}
+
+/// Who asks to become an administrator.
+class AdminRequest {
+  AdminRequest._(Json r) : name = r['name'] as String, label = r['label'] as String, code = r['code'] as String;
+  final String name;
+
+  /// What the device is called.
+  final String label;
+
+  /// To compare with the one on their screen.
+  final String code;
+}
+
+/// Documents that all devices and servers erase.
+class Purge {
+  Purge._(Json r)
+    : id = r['id'] as String,
+      database = r['database'] as String,
+      documents = _texts(r['documents']),
+      reason = r['reason'] as String?,
+      date = _date(r['date']);
+  final String id;
+  final String database;
+  final List<String> documents;
+  final String? reason;
+  final DateTime date;
+}
+
+/// A server that says when it received something.
+class TrustedServer {
+  TrustedServer._(Json r) : id = r['id'] as String, url = r['url'] as String?;
+  final String id;
+
+  /// Null if nobody noted it.
+  final String? url;
+}
+
+class GroupMail {
+  GroupMail._(Json r) : group = r['group'] as String, address = r['address'] as String;
+  final String group;
+  final String address;
+}
+
+/// Its databases are `tmail_<id>` for mail and `tcal_<id>` for appointments, which only the group can read. Others can put
+/// something in.
+class TeamMailbox {
+  TeamMailbox._(Json r) : group = r['group'] as String, id = r['id'] as String;
+  final String group;
+  final String id;
+}
+
 /// Who is in the tenant, in which groups, and what they may do. Members can read all of it, only administrators can
 /// change it, and others get it with the next `sync` on both sides.
 ///
@@ -232,4 +315,81 @@ class Administration {
   /// Adds a rule, or replaces the one with this id. Returns the id.
   Future<String> setRule(AccessRule rule) async => await manage(_core, 'setRule', {'rule': rule._json()}) as String;
   Future<void> deleteRule(String id) => manage(_core, 'deleteRule', {'id': id});
+
+  // ---- further administrators
+
+  /// Makes this device a key of its own to administer the tenant with. Send the answer to whoever founded the tenant, who
+  /// gives it to [addAdmin]. It counts after a `sync` there and then here. Asking again gives the same key. [device] is what
+  /// people call this device, [password] that of the tenant here.
+  Future<String> requestToBeAdmin({required String device, required String password}) async =>
+      await manage(_core, 'requestToBeAdmin', {'label': device, 'password': password}) as String;
+
+  /// Who asks. Compare the code with the one on their screen before [addAdmin].
+  Future<AdminRequest> readAdminRequest(String request) async =>
+      AdminRequest._(await manage(_core, 'readAdminRequest', {'request': request}) as Json);
+
+  /// They may do all that the founder can, but not make others administrators or decide which servers are trusted.
+  /// [from]: not before that time.
+  Future<void> addAdmin(String request, {DateTime? from}) =>
+      manage(_core, 'addAdmin', {'request': request, 'from': from?.millisecondsSinceEpoch});
+
+  /// Those whom the founder added, also after their time is over.
+  Future<List<Admin>> admins() async => [for (final r in await manage(_core, 'admins') as List) Admin._(r as Json)];
+
+  /// From [date] on, or at once, what they do as administrator does not count any more. What they did stays.
+  Future<void> endAdmin(Admin admin, {DateTime? date}) =>
+      manage(_core, 'endAdmin', {'id': admin.id, 'at': date?.millisecondsSinceEpoch});
+
+  /// Takes the end back, also one that has passed: then they are administrator again from now on.
+  Future<void> resumeAdmin(Admin admin) => manage(_core, 'resumeAdmin', {'id': admin.id});
+
+  // ---- databases and servers
+
+  /// Erases documents with their history and files, here at once, and on servers and all other devices when they sync.
+  /// Nothing brings them back. Returns the id of the order.
+  Future<String> purge(String database, List<String> documents, {String? reason}) async =>
+      await manage(_core, 'purge', {'database': database, 'documents': documents, 'reason': reason}) as String;
+
+  /// What administrators had erased, the latest first.
+  Future<List<Purge>> purges() async => [for (final r in await manage(_core, 'purges') as List) Purge._(r as Json)];
+
+  /// For devices and servers that have not done it yet. What is erased stays erased there, but a device that still has a
+  /// document brings it back.
+  Future<void> cancelPurge(Purge purge) => manage(_core, 'cancelPurge', {'id': purge.id});
+
+  /// Null: everybody in the tenant can start a database.
+  Future<List<String>?> allowedDatabases() async => (await manage(_core, 'allowedDatabases') as List?)?.cast<String>();
+
+  /// From now on, everybody, also administrators, can only open and sync these databases. What is there already in others
+  /// stays where it is. Null: all.
+  Future<void> setAllowedDatabases(List<String>? databases) => manage(_core, 'setAllowedDatabases', {'databases': databases});
+
+  /// Those whose word counts for when something was written, see `Database.asOf` with `confirmed`. `publish` adds the
+  /// server of the tenant.
+  Future<List<TrustedServer>> trustedServers() async => [
+    for (final r in await manage(_core, 'trustedServers') as List) TrustedServer._(r as Json),
+  ];
+
+  /// Asks the server at this address for its key. Only for whoever founded the tenant.
+  Future<void> trustServer(String url) => manage(_core, 'trustServer', {'url': url});
+
+  /// Its word does not count any more for what comes from now on.
+  Future<void> distrustServer(TrustedServer server) => manage(_core, 'distrustServer', {'id': server.id});
+
+  // ---- mail of groups
+
+  /// Where mail for all members of a group goes.
+  Future<List<GroupMail>> groupMails() async => [for (final r in await manage(_core, 'groupMails') as List) GroupMail._(r as Json)];
+
+  /// Null takes the address away.
+  Future<void> setGroupMail(String group, String? address) => manage(_core, 'setGroupMail', {'group': group, 'address': address});
+  Future<List<TeamMailbox>> teamMailboxes() async => [
+    for (final r in await manage(_core, 'teamMailboxes') as List) TeamMailbox._(r as Json),
+  ];
+
+  /// Gives a group the databases of a [TeamMailbox]. Returns the id. One that is there stays.
+  Future<String> createTeamMailbox(String group) async => await manage(_core, 'createTeamMailbox', {'group': group}) as String;
+
+  /// Nobody can read its databases any more.
+  Future<void> removeTeamMailbox(String group) => manage(_core, 'removeTeamMailbox', {'group': group});
 }

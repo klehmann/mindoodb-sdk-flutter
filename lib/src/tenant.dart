@@ -6,6 +6,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show
 import 'admin_key.dart';
 import 'administration.dart';
 import 'recovery.dart';
+import 'guests.dart';
+import 'keys.dart';
+import 'provisioning.dart';
 import 'database.dart';
 import 'draft.dart';
 import 'library.dart';
@@ -141,7 +144,10 @@ class Tenant {
 
   /// What people call the tenant. Only members can read it.
   Future<String> label() => _core.label();
-  Database operator [](String database) => Database(_core, database);
+  Database database(String name) => Database(_core, name);
+
+  /// `team['notes']` is short for `team.database('notes')`.
+  Database operator [](String name) => database(name);
 
   /// When the app goes to the background: the next start is quicker.
   Future<void> pause() => _core.pause();
@@ -263,6 +269,15 @@ class Tenant {
   Administration get administration => Administration(_core);
   AdminKey get adminKey => AdminKey(_core);
   Recovery get recovery => Recovery(_core);
+
+  /// Keys for some people of the tenant.
+  Keys get keys => Keys(_core);
+
+  /// Links for people who are not in the tenant.
+  Guests get guests => Guests(_core);
+
+  /// Apps, databases and services that administrators set up for others.
+  Provisioning get provisioning => Provisioning(_core);
 
   /// For comparing before another device approves this one.
   String get deviceCode => _core.deviceCode();

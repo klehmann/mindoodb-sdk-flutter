@@ -22,7 +22,10 @@ class Draft {
   final String? label;
   final DateTime created;
 
-  Database operator [](String database) => Database(_core, 'draft:$id/$database');
+  Database database(String name) => Database(_core, 'draft:$id/$name');
+
+  /// `draft['notes']` is short for `draft.database('notes')`.
+  Database operator [](String name) => database(name);
 
   /// What it changed, by database.
   Future<List<DraftChanges>> changes([String? database]) async => [
