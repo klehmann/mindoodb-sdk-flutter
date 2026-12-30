@@ -337,7 +337,11 @@ void main() {
 
     // The administrator's key in parts.
     expect((await anna.adminKey.state()).access, AdminAccess.whole);
-    final sheet = await anna.adminKey.share();
+    final own = (await anna.administration.members()).singleWhere((m) => m.isMe).devices;
+    final phone = own.singleWhere((d) => d.isThis);
+    expect((own.singleWhere((d) => !d.isThis).addedBy, phone.addedBy), (phone.id, null));
+    await expectLater(anna.adminKey.share(devices: []), throwsA(anything));
+    final sheet = await anna.adminKey.share(devices: own);
     expect((sheet.devices.length, sheet.devices.contains('Tablet')), (2, true));
     await anna.adminKey.lock();
     expect(((await anna.adminKey.state()).access, anna.isAdmin), (AdminAccess.locked, true));
@@ -637,6 +641,79 @@ void main() {
     expect(await team.drafts(), isEmpty);
     expect((await films.changedDocuments(since: rest.next)).docs.length, 2);
     await expectLater(changed.query(), fails);
+  });
+
+  test('agents and history', () async {
+    final dir = await Directory.systemTemp.createTemp('mindoodb');
+    addTearDown(() => dir.delete(recursive: true));
+    final team = await Tenant.create('${dir.path}/t', label: 'Our team', name: 'anna/team', password: 'secret');
+    final deals = team['deals'];
+    expect(await deals.historySetup(), isNull);
+    await expectLater(deals.agentRuns(), throwsA(anything));
+    await deals.setHistorySetup(const HistorySetup(['state', 'amount'], coalesceAgentRuns: true, retentionDays: 30));
+    final setup = (await deals.historySetup())!;
+    expect(setup.fields, ['state', 'amount']);
+    expect((setup.confirmed, setup.coalesceAgentRuns, setup.retentionDays), (false, true, 30));
+
+    Future<void> pause() => Future.delayed(const Duration(milliseconds: 5));
+    final from = DateTime.now();
+    final id = await deals.create({'state': atomic('open'), 'amount': 5}, idPrefix: 'deal');
+    await deals.create({'state': atomic('open')});
+    expect(id, startsWith('deal_'));
+    await expectLater(deals.create({}, idPrefix: 'Deal!'), throwsA(anything));
+    expect([for (final d in await deals.query(idPrefix: 'deal')) d.id], [id]);
+    await pause();
+    const agent = Agent('mcp', tool: 'deals/close', model: 'large', runId: 'r1');
+    final draft = await team.createDraft();
+    await draft['deals'].asAgent(agent).edit(id, (d) => d.set('state', atomic('won')));
+    expect(await draft.commit(), isTrue);
+    await pause();
+    const confirmed = Agent('mcp', confirmed: true);
+    await deals.asAgent(confirmed).update(id, {'amount': 7});
+    await expectLater(deals.asAgent(const Agent('')).create({}), throwsA(anything));
+    expect([for (final c in (await deals.history(id)).changes) c.agent], [null, agent, confirmed]);
+
+    final to = DateTime.now().add(const Duration(milliseconds: 2));
+    List<Object?> values(HistoryRows found) => [for (final r in found.rows) r.value];
+    final found = await deals.queryHistory(docId: id, fields: ['state']);
+    expect(values(found), ['open', 'won']);
+    expect((found.total, found.coverage), (2, HistoryCoverage.partial));
+    final won = found.rows.last;
+    expect((found.rows.first.validTo, won.validTo, won.agent, won.by), (won.validFrom, null, agent, 'cn=anna/o=team'));
+    expect(values(await deals.queryHistory(time: HistoryTime.asOf(won.validFrom), docId: id, fields: ['state'])), ['open']);
+    expect(values(await deals.queryHistory(byAgent: true, newestFirst: true)), [7, 'won']);
+
+    final last = await deals.agentRuns(limit: 1);
+    expect((last.runs.single.confirmed, last.runs.single.runId), (true, null));
+    final before = await deals.agentRuns(from: from, after: last.next);
+    expect((before.runs.single.runId, before.runs.single.docs.single.docId, before.next), ('r1', id, null));
+
+    final times = (await deals.durations('state', from: from, to: to, idPrefix: 'deal')).values;
+    expect([for (final t in times) t.value], unorderedEquals(['open', 'won']));
+    expect(times.every((t) => t.count == 1 && t.docs == 1 && t.totalMs > 0), isTrue);
+    final ways = (await deals.transitions('state', from: from, to: to)).transitions;
+    expect(ways.any((t) => t.from == 'open' && t.to == 'won' && t.avgAfterMs! > 0), isTrue);
+    final trend = await deals.trend(
+      Bucket.day,
+      from: from,
+      to: to,
+      where: field('state').eq('won'),
+      groupBy: 'state',
+      totals: {
+        'sum': {'op': 'sum', 'field': 'amount'},
+      },
+    );
+    expect((trend.points.last.key, trend.points.last.count, trend.points.last.totals['sum']), ('won', 1, 7));
+    final stats = (await deals.changeStats(ChangesBy.agent, from: from, to: to, idPrefix: 'deal')).stats;
+    expect((stats.first.key, stats.first.changes), ('agent', 2));
+
+    final first = await deals.scanEntries(limit: 1);
+    expect((first.more, first.entries.single.by, first.entries.single.receivedAt), (true, 'cn=anna/o=team', null));
+    final rest = await deals.scanEntries(since: first.next);
+    expect((rest.more, [...first.entries, ...rest.entries].where((e) => e.docId == id).length), (false, 3));
+    expect((await deals.scanEntries(since: rest.next)).entries, isEmpty);
+    await deals.setHistorySetup(null);
+    expect(await deals.historySetup(), isNull);
   });
 
   test('more with documents', () async {

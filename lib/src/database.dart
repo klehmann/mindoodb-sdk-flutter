@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'administration.dart';
+import 'history.dart';
 import 'query.dart';
 import 'rust/api.dart' as rust;
 import 'tenant.dart';
@@ -116,9 +117,13 @@ class Change {
       kind = r['kind'] as String,
       date = DateTime.fromMillisecondsSinceEpoch(r['at'] as int),
       by = r['by'] as String,
-      deleted = r['deleted'] as bool;
+      deleted = r['deleted'] as bool,
+      agent = agentOf(r['attribution']);
   final String id, kind;
   final DateTime date;
+
+  /// Who wrote it for them, see [Database.asAgent].
+  final Agent? agent;
 
   /// Empty if the device is not known here.
   final String by;
@@ -275,10 +280,12 @@ class Database {
 
   /// Returns the id of the new document. With [readers] only they and the person at this device can read it, not even
   /// the administrator. They are people of the tenant, by their names. Or with a [key], all who have that one: see
-  /// `Tenant.keys`.
-  Future<String> create(Json fields, {List<String>? readers, String? key}) async => readers == null && key == null
+  /// `Tenant.keys`. With [idPrefix] the id starts with it and `_`: small letters and digits, a letter first, at most ten.
+  /// For databases with several kinds of documents, see [query].
+  Future<String> create(Json fields, {List<String>? readers, String? key, String? idPrefix}) async =>
+      readers == null && key == null && idPrefix == null
       ? await _core.createDoc(db: name, fields: encodeValues(fields))
-      : await _ask('create', {'fields': jsonDecode(encodeValues(fields)), 'readers': readers, 'key': key}) as String;
+      : await _ask('create', {'fields': jsonDecode(encodeValues(fields)), 'readers': readers, 'key': key, 'idPrefix': idPrefix}) as String;
 
   /// Null if there is no such document.
   Future<Json?> document(String id) async => _object(await _core.doc(db: name, id: id));
@@ -409,9 +416,10 @@ class Database {
     Geo? geo,
     int? limit,
     int offset = 0,
+    String? idPrefix,
     Json more = const {},
-  }) => _query(_json(where, sortBy, text, near, geo, limit, offset, more));
-  static String _json(Filter? where, List<Sort> sortBy, String? text, Near? near, Geo? geo, int? limit, int offset, Json more) => jsonEncode({
+  }) => _query(_json(where, sortBy, text, near, geo, limit, offset, idPrefix, more));
+  static String _json(Filter? where, List<Sort> sortBy, String? text, Near? near, Geo? geo, int? limit, int offset, String? idPrefix, Json more) => jsonEncode({
     if (where != null) 'filter': where.json,
     if (sortBy.isNotEmpty) 'sortBy': sortBy,
     if (text != null) 'text': {'query': text},
@@ -419,6 +427,7 @@ class Database {
     'geo': ?geo,
     'limit': ?limit,
     'offset': offset,
+    'idPrefix': ?idPrefix,
     ...more,
   });
   Future<List<Doc>> _query(String query) async =>
@@ -433,9 +442,10 @@ class Database {
     Geo? geo,
     int? limit,
     int offset = 0,
+    String? idPrefix,
     Json more = const {},
   }) {
-    final query = _json(where, sortBy, text, near, geo, limit, offset, more);
+    final query = _json(where, sortBy, text, near, geo, limit, offset, idPrefix, more);
     // Not `async*`: there, `cancel` would wait for the next change.
     return follow(_core, (id) => _core.watchQuery(name: id, db: name, query: query), andNow: true).asyncMap((_) => _query(query));
   }
@@ -509,6 +519,130 @@ class Database {
 
   /// The document reads as it did after a change. What came in between stays in its history.
   Future<void> restore(String id, Change change) => _core.restoreDoc(db: name, id: id, change: change.id);
+
+  /// The same database for an agent that acts for the person at this device: all that is written with it says so, also
+  /// files and what is deleted. Others see it in the [history]. Works with a database of a draft, too. It says what your
+  /// program claims; the signature is still that of this device.
+  ///
+  /// ```dart
+  /// await deals.asAgent(Agent('mcp', model: 'large-1', runId: run)).update(id, {'state': 'won'});
+  /// ```
+  Database asAgent(Agent agent) => Database(_core, 'agent:${jsonEncode(agent)}/$name');
+
+  // ---- history of all documents
+
+  /// Null if there is no history index.
+  Future<HistorySetup?> historySetup() async => switch (await _ask('historySetup', {})) {
+    null => null,
+    final setup => setupOf(setup as Json),
+  };
+
+  /// Says which fields have a history index, for everybody and also for what was written before: each device builds its
+  /// own when somebody asks. What follows here needs it. Null removes it.
+  Future<void> setHistorySetup(HistorySetup? setup) => _ask('setHistorySetup', {'setup': setup});
+  Future<Json> _about(String what, Map<String, Object?> query) async => await _ask(what, {'query': query}) as Json;
+
+  /// The values that fields had, with who set them and how long they were there. Without [fields] all of the setup.
+  /// [where] is about the document when the value was set, and knows only the fields of the setup. [byAgent]: only what an
+  /// agent set, or only the rest.
+  Future<HistoryRows> queryHistory({
+    HistoryTime time = HistoryTime.all,
+    String? docId,
+    List<String>? fields,
+    Filter? where,
+    String? idPrefix,
+    bool? byAgent,
+    bool newestFirst = false,
+    int? limit,
+    int offset = 0,
+  }) async => historyRowsOf(
+    await _about('queryHistory', {
+      'time': time,
+      'docId': ?docId,
+      'fields': ?fields,
+      'filter': ?where?.json,
+      'idPrefix': ?idPrefix,
+      'agent': ?byAgent,
+      'direction': newestFirst ? 'descending' : 'ascending',
+      'limit': ?limit,
+      'offset': offset,
+    }),
+  );
+
+  /// What agents did, one entry for each request. Finds those that were marked with [asAgent]. [from] counts, [to] not
+  /// any more. [limit] is at most 1000, and [after] the `next` of the page before.
+  Future<AgentRuns> agentRuns({
+    DateTime? from,
+    DateTime? to,
+    String? docId,
+    String? idPrefix,
+    String? via,
+    String? app,
+    int limit = 100,
+    String? after,
+  }) async {
+    // The first and the last moment that dates have.
+    const end = 8640000000000000;
+    return agentRunsOf(
+      await _about('agentRuns', {
+        if (from != null || to != null) 'range': [from?.millisecondsSinceEpoch ?? -end, to?.millisecondsSinceEpoch ?? end],
+        'docId': ?docId,
+        'idPrefix': ?idPrefix,
+        'via': ?via,
+        'app': ?app,
+        'limit': limit,
+        'after': ?after,
+      }),
+    );
+  }
+
+  /// For how long the field had each of its values.
+  Future<Durations> durations(String field, {required DateTime from, required DateTime to, Filter? where, String? idPrefix}) async =>
+      durationsOf(await _about('durations', {...within(from, to, where, idPrefix), 'field': field}));
+
+  /// From which value to which others the field went.
+  Future<Transitions> transitions(String field, {required DateTime from, required DateTime to, Filter? where, String? idPrefix}) async =>
+      transitionsOf(await _about('transitions', {...within(from, to, where, idPrefix), 'field': field}));
+
+  /// How many documents there were at the end of each day, week or longer. [utcOffsetMinutes] says where days begin: 60 for
+  /// one hour ahead of UTC. [totals] by name, as in [aggregate]: `{'sum': {'op': 'sum', 'field': 'amount'}}`.
+  Future<Trend> trend(
+    Bucket bucket, {
+    required DateTime from,
+    required DateTime to,
+    Filter? where,
+    String? idPrefix,
+    String? groupBy,
+    Json totals = const {},
+    int utcOffsetMinutes = 0,
+  }) async => trendOf(
+    await _about('trend', {
+      ...within(from, to, where, idPrefix),
+      'bucket': bucket,
+      'groupBy': ?groupBy,
+      'totals': totals,
+      'utcOffsetMinutes': utcOffsetMinutes,
+    }),
+  );
+
+  /// How often fields were changed. Without [fields] all of the setup.
+  Future<ChangeStats> changeStats(
+    ChangesBy by, {
+    required DateTime from,
+    required DateTime to,
+    List<String>? fields,
+    Filter? where,
+    String? idPrefix,
+    int? limit,
+  }) async => changeStatsOf(
+    await _about('changeStats', {...within(from, to, where, idPrefix), 'groupBy': by, 'fields': ?fields, 'limit': ?limit}),
+  );
+
+  /// The signed changes that came to this device since the last time, in the order they came, for a log or a check of your
+  /// own. Keep `next` for the next time; it is only good for the database on this device. One comes again when a server has
+  /// confirmed it, now with [Entry.receivedAt].
+  Future<Entries> scanEntries({String? since, int limit = 200}) async =>
+      entriesOf(await _ask('scanEntries', {'since': since, 'limit': limit < 1 ? 1 : limit}) as Json);
 
   // ---- files
 

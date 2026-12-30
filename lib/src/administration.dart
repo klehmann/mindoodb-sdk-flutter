@@ -28,7 +28,8 @@ class MemberDevice {
       label = r['label'] as String,
       isRemoved = r['isRemoved'] as bool,
       shallWipe = r['shallWipe'] as bool,
-      isThis = r['isThis'] as bool;
+      isThis = r['isThis'] as bool,
+      addedBy = r['addedBy'] as String?;
   final String id;
   final String label;
 
@@ -38,6 +39,9 @@ class MemberDevice {
   /// It shall delete the tenant when it connects next.
   final bool shallWipe;
   final bool isThis;
+
+  /// The [id] of the device that added it. Null if an administrator let it in.
+  final String? addedBy;
 }
 
 class MemberGroup {

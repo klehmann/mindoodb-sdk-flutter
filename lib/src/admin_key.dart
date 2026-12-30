@@ -85,9 +85,14 @@ class AdminKey {
 
   /// Gives each device of the person a part, and returns a sheet to print: with it, one device alone can open the key,
   /// also a new one after all others were lost. Nobody can show it again. It needs the server, a second device, and the
-  /// whole or an open key. Do it again after a device was lost, once that one is removed: all earlier parts and sheets
-  /// are worthless then. A device that is added while the key is open gets a part too.
-  Future<AdminKeySheet> share() async => AdminKeySheet._(await manage(_core, 'shareAdminKey') as Json);
+  /// whole or an open key. Do it again after a device was lost, once that one is removed, and destroy the earlier sheet:
+  /// the key stays the same, so a lost device and that sheet still open it. A device that is added while the key is open gets a part too.
+  ///
+  /// Without `devices`, all of the person's devices get a part. That fails if a device that has been removed had added some
+  /// of them, since a thief may have done it: look at `addedBy` of your own `devices` in `members`, remove those you do not
+  /// know, and pass the others.
+  Future<AdminKeySheet> share({List<MemberDevice>? devices}) async =>
+      AdminKeySheet._(await manage(_core, 'shareAdminKey', {'devices': devices?.map((d) => d.id).toList()}) as Json);
 
   /// Asks the other devices of the person to open the key here. They show the [reason]. After a `sync` there and one
   /// here, [state] has the answer. Nobody answers after ten minutes.

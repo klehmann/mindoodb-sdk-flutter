@@ -7,6 +7,8 @@ export 'src/recovery.dart';
 export 'src/database.dart';
 export 'src/draft.dart' hide draftsOf;
 export 'src/guests.dart';
+export 'src/history.dart'
+    hide agentOf, agentRunsOf, changeStatsOf, durationsOf, entriesOf, historyRowsOf, setupOf, span, transitionsOf, trendOf, within;
 export 'src/keys.dart';
 export 'src/provisioning.dart';
 export 'src/query.dart';
