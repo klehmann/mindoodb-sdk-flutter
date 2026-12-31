@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'administration.dart';
 import 'history.dart';
+import 'live.dart';
 import 'query.dart';
 import 'rust/api.dart' as rust;
 import 'tenant.dart';
@@ -98,6 +99,9 @@ class ChangedDocument {
 
 /// [next] is for `since` in the next call; with [more] there are more right now.
 typedef ChangedDocuments = ({List<ChangedDocument> docs, String next, bool more});
+
+/// What [Database.changeAll] did, by id. [skipped] are those that are missing, deleted, or encrypted with a key that is not here.
+typedef BulkChange = ({List<String> changed, List<String> skipped});
 
 /// A file of a document.
 class Attachment {
@@ -276,6 +280,17 @@ class Database {
   static List<T> _list<T>(Object? list, T Function(Json) of) => [for (final r in list as List) of(r as Json)];
   static Json? _object(String? json) => json == null ? null : jsonDecode(json) as Json;
 
+  /// Messages to whoever uses this database right now, such as "is typing" or who looks at what. The server passes them on
+  /// encrypted, and nobody keeps them: what has to last belongs in a document. With [key], one of `Tenant.keys`, only
+  /// those get them who listen with the same one.
+  ///
+  /// ```dart
+  /// final live = team['chat'].live();
+  /// final listening = live.messages.listen((m) => print('${m.from} ${m.kind} ${m.data}'));
+  /// await live.send('typing', {'room': 'lobby'});
+  /// ```
+  LiveChannel live({String? key}) => LiveChannel(_core, name, key);
+
   // ---- documents
 
   /// Returns the id of the new document. With [readers] only they and the person at this device can read it, not even
@@ -316,8 +331,24 @@ class Database {
 
   /// Changes in the format of `applyDocumentUpdate` of the TypeScript variant. [edit] is easier.
   Future<void> change(String id, Json update) => _core.changeDoc(db: name, id: id, update: jsonEncode(update));
+
+  /// The same for many documents, by id, much faster than one by one. They are written in parts, in this order; of a part
+  /// where one fails nothing is written.
+  Future<BulkChange> changeAll(List<(String, Json)> updates) async {
+    final all = jsonEncode([for (final (id, update) in updates) {'id': id, 'update': update}]);
+    return _bulk(await _core.changeDocs(db: name, updates: all));
+  }
+
+  BulkChange _bulk(String result) {
+    final done = jsonDecode(result) as Json;
+    return (changed: (done['changed'] as List).cast<String>(), skipped: (done['skipped'] as List).cast<String>());
+  }
+
   Future<void> delete(String id) => _core.deleteDoc(db: name, id: id);
   Future<void> undelete(String id) => _core.undeleteDoc(db: name, id: id);
+
+  /// The same for many documents, written like in [changeAll]. Skipped are also those that are not deleted.
+  Future<BulkChange> undeleteAll(List<String> ids) async => _bulk(await _core.undeleteDocs(db: name, ids: jsonEncode(ids)));
 
   /// Whether the person at this device may do it, without doing it: for a button that is missing otherwise.
   /// [AccessOperation.create] with the fields, others with the id of the document, [AccessOperation.change] also with the

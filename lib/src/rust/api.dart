@@ -6,7 +6,7 @@
 import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `follow`, `join_request`, `local`, `of`, `own_device`
+// These functions are ignored because they are not marked as `pub`: `err`, `failed`, `follow`, `hold`, `join_request`, `local`, `of`, `own_device`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `FLUTTER_RUST_BRIDGE_HANDLER`, `Source`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `deref`, `from`, `from`, `initialize`
 
@@ -143,6 +143,8 @@ abstract class Mindoo implements RustOpaqueInterface {
     required String update,
   });
 
+  Future<String> changeDocs({required String db, required String updates});
+
   Future<void> changePassword({required String old, required String new_});
 
   /// The documents that changed after a place, each once and as it is now.
@@ -252,6 +254,14 @@ abstract class Mindoo implements RustOpaqueInterface {
 
   Future<String> files({required String db, required String id});
 
+  /// What others send to whoever uses this database right now, each a JSON object with `from`, `kind`, `data` and `at`.
+  /// `documents` sends it.
+  Stream<String> followLive({
+    required String name,
+    required String db,
+    String? key,
+  });
+
   /// Tells when it is time for `syncNow`: something is new on the server, or the connection is
   /// back.
   Stream<bool> followServer({required String name});
@@ -352,6 +362,8 @@ abstract class Mindoo implements RustOpaqueInterface {
   });
 
   Future<void> undeleteDoc({required String db, required String id});
+
+  Future<String> undeleteDocs({required String db, required String ids});
 
   void unfollow({required String name});
 
@@ -519,6 +531,52 @@ class LocalDatabase {
           runtimeType == other.runtimeType &&
           name == other.name &&
           unsent == other.unsent;
+}
+
+/// What went wrong. `ErrorKind.of` in `lib/src/errors.dart` makes something of `kind_name`.
+class MindooException implements FrbException {
+  /// For people.
+  final String message;
+
+  /// One of `ErrorKind`, by its name in the core.
+  final String kindName;
+
+  /// Seconds the server wants to be left alone.
+  final double? wait;
+
+  /// Wrong PINs that are left.
+  final int? attemptsLeft;
+  final bool isLocked;
+
+  const MindooException({
+    required this.message,
+    required this.kindName,
+    this.wait,
+    this.attemptsLeft,
+    required this.isLocked,
+  });
+
+  @override
+  String toString() => message;
+
+  @override
+  int get hashCode =>
+      message.hashCode ^
+      kindName.hashCode ^
+      wait.hashCode ^
+      attemptsLeft.hashCode ^
+      isLocked.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MindooException &&
+          runtimeType == other.runtimeType &&
+          message == other.message &&
+          kindName == other.kindName &&
+          wait == other.wait &&
+          attemptsLeft == other.attemptsLeft &&
+          isLocked == other.isLocked;
 }
 
 /// Another device of the person at this one.

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'administration.dart';
 import 'database.dart' show Json;
+import 'errors.dart';
 import 'rust/api.dart' as rust;
 
 /// What links for guests may do at most.
@@ -92,6 +93,7 @@ class GuestRefused implements Exception {
   final String message;
   final bool isLocked;
   final int? attemptsLeft;
+  ErrorKind get kind => ErrorKind.linkRefused;
   @override
   String toString() => message;
 }

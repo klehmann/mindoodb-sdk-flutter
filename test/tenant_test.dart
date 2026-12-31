@@ -185,6 +185,20 @@ void main() {
     await expectLater(Tenant.askToJoin('${dir.path}/u', link: 'nonsense', name: 'x', password: 'y', device: 'z'), fails);
   });
 
+  test('kinds of errors', () async {
+    final team = await Tenant.create('${dir.path}/t', label: 'Our team', name: 'anna/team', password: 'secret');
+    Future<ErrorKind?> kind(Future<void> Function() work) => work().then((_) => null, onError: (Object e) => ErrorKind.of(e));
+    expect(await kind(() => Tenant.open('${dir.path}/t', password: 'wrong')), ErrorKind.wrongPassword);
+    expect(await kind(team.sync), ErrorKind.noServer);
+    expect(await kind(() => team.publish('http://127.0.0.1:9')), ErrorKind.network);
+    expect(await kind(() async => team['notes'].query(more: {'filter': {'no': 'expression'}})), ErrorKind.invalid);
+    expect(await kind(() async => throw StateError('')), ErrorKind.other);
+    const e = MindooException(message: 'slow down', kindName: 'rateLimited', wait: 1.5, isLocked: false);
+    expect((e.kind, e.retryAfter, '$e'), (ErrorKind.rateLimited, const Duration(milliseconds: 1500), 'slow down'));
+    expect(const MindooException(message: '', kindName: 'later', isLocked: false).kind, ErrorKind.other);
+    team.close();
+  });
+
   test('files in pieces', () async {
     final team = await Tenant.create('${dir.path}/t', label: 'Films', name: 'Anna Smith/Acme', password: 'secret');
     final films = team['films'];
@@ -335,6 +349,27 @@ void main() {
       expect(await titles(team), ['A', 'B', 'C', 'D']);
     }
 
+    // What nobody keeps. Whoever does not listen yet hears nothing, so it is said until somebody does.
+    final live = anna['notes'].live();
+    final heard = <LiveMessage>[], echoes = <LiveMessage>[];
+    final listening = [ben['notes'].live().messages.listen(heard.add), live.messages.listen(echoes.add)];
+    for (var i = 0; i < 100 && heard.isEmpty; i++) {
+      await live.send('typing', {'room': 'lobby'});
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    expect((heard.first.from, heard.first.kind), ('cn=Anna Smith/o=Acme', 'typing'));
+    expect(heard.first.data, {'room': 'lobby'});
+    expect(heard.first.date.difference(DateTime.now()).abs() < const Duration(minutes: 1) && echoes.isEmpty, true);
+    await live.send('done');
+    for (var i = 0; i < 100 && heard.last.kind != 'done'; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect((heard.last.kind, heard.last.data), ('done', null));
+    for (final l in listening) {
+      await l.cancel();
+    }
+    await expectLater(live.send(''), throwsA(anything));
+
     // The administrator's key in parts.
     expect((await anna.adminKey.state()).access, AdminAccess.whole);
     final own = (await anna.administration.members()).singleWhere((m) => m.isMe).devices;
@@ -355,6 +390,17 @@ void main() {
     final open = await tablet.adminKey.state();
     expect((open.access, open.openUntil!.isAfter(DateTime.now())), (AdminAccess.open, true));
     expect(open.devices, sheet.devices);
+    await tablet.adminKey.lock();
+    expect((await tablet.adminKey.askAndWait('Nobody looks', timeout: const Duration(milliseconds: 200))).access, AdminAccess.asked);
+    final answer = tablet.adminKey.askAndWait('Once more');
+    for (var isThere = false; !isThere;) {
+      await anna.sync();
+      for (final r in (await anna.adminKey.requests()).where((r) => r.reason == 'Once more')) {
+        await anna.adminKey.answer(r, allow: false);
+        isThere = true;
+      }
+    }
+    expect((await answer).access, AdminAccess.refused);
     await anna.adminKey.open(sheet.code);
     expect((await anna.adminKey.state()).access, AdminAccess.open);
     // All devices are lost, and two people help.
@@ -615,6 +661,16 @@ void main() {
     final films = team['films'];
     final alien = await films.create({'title': 'Alien', 'year': 1979});
     final cats = await films.create({'title': 'Cats'});
+    final many = await films.changeAll([
+      (alien, {'set': {'seen': true}}),
+      ('none', {'set': {'seen': true}}),
+      (cats, {'set': {'seen': false}}),
+    ]);
+    expect(many.changed, [alien, cats]);
+    expect(many.skipped, ['none']);
+    await films.delete(cats);
+    final back = await films.undeleteAll([alien, cats]);
+    expect((back.changed.single, back.skipped.single), (cats, alien));
     final draft = await team.createDraft('Clean up');
     expect(draft.label, 'Clean up');
     final changed = draft['films'];

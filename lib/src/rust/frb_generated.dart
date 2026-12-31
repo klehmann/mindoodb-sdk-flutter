@@ -64,7 +64,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1818133383;
+  int get rustContentHash => 911180827;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -138,6 +138,12 @@ abstract class RustLibApi extends BaseApi {
     required String db,
     required String id,
     required String update,
+  });
+
+  Future<String> crateApiMindooChangeDocs({
+    required Mindoo that,
+    required String db,
+    required String updates,
   });
 
   Future<void> crateApiMindooChangePassword({
@@ -290,6 +296,13 @@ abstract class RustLibApi extends BaseApi {
     required String id,
   });
 
+  Stream<String> crateApiMindooFollowLive({
+    required Mindoo that,
+    required String name,
+    required String db,
+    String? key,
+  });
+
   Stream<bool> crateApiMindooFollowServer({
     required Mindoo that,
     required String name,
@@ -440,6 +453,12 @@ abstract class RustLibApi extends BaseApi {
     required Mindoo that,
     required String db,
     required String id,
+  });
+
+  Future<String> crateApiMindooUndeleteDocs({
+    required Mindoo that,
+    required String db,
+    required String ids,
   });
 
   void crateApiMindooUnfollow({required Mindoo that, required String name});
@@ -610,7 +629,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiFileReaderReadConstMeta,
         argValues: [that, start, length],
@@ -700,7 +719,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiFileWriterFinishConstMeta,
         argValues: [that],
@@ -735,7 +754,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiFileWriterWriteConstMeta,
         argValues: [that, bytes],
@@ -780,7 +799,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooAddFileConstMeta,
         argValues: [that, db, id, name, mimeType, bytes],
@@ -825,7 +844,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooAddFileFromConstMeta,
         argValues: [that, db, id, name, mimeType, path],
@@ -862,7 +881,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooAddOwnDeviceConstMeta,
         argValues: [that, request],
@@ -901,7 +920,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooAggregateConstMeta,
         argValues: [that, db, query],
@@ -943,7 +962,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         codec: SseCodec(
           decodeSuccessData:
               sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWriter,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooAppendFileConstMeta,
         argValues: [that, db, id, file],
@@ -976,7 +995,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooCanAddDevicesConstMeta,
         argValues: [that],
@@ -1044,7 +1063,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooChangeDocConstMeta,
         argValues: [that, db, id, update],
@@ -1056,6 +1075,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiMindooChangeDocConstMeta => const TaskConstMeta(
     debugName: "Mindoo_change_doc",
     argNames: ["that", "db", "id", "update"],
+  );
+
+  @override
+  Future<String> crateApiMindooChangeDocs({
+    required Mindoo that,
+    required String db,
+    required String updates,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMindoo(
+            that,
+            serializer,
+          );
+          sse_encode_String(db, serializer);
+          sse_encode_String(updates, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_mindoo_exception,
+        ),
+        constMeta: kCrateApiMindooChangeDocsConstMeta,
+        argValues: [that, db, updates],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMindooChangeDocsConstMeta => const TaskConstMeta(
+    debugName: "Mindoo_change_docs",
+    argNames: ["that", "db", "updates"],
   );
 
   @override
@@ -1077,13 +1135,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 15,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooChangePasswordConstMeta,
         argValues: [that, old, new_],
@@ -1119,13 +1177,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 16,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooChangesSinceConstMeta,
         argValues: [that, db, after, limit],
@@ -1160,13 +1218,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 17,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooCommitDraftConstMeta,
         argValues: [that, draft, db, docs],
@@ -1198,14 +1256,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 18,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData:
               sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMindoo,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooCreateConstMeta,
         argValues: [dir, label, name, password],
@@ -1238,13 +1296,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 19,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooCreateDocConstMeta,
         argValues: [that, db, fields],
@@ -1275,13 +1333,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 20,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooCreateDraftConstMeta,
         argValues: [that, label],
@@ -1308,13 +1366,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 21,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_local_database,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooDatabasesConstMeta,
         argValues: [that],
@@ -1345,13 +1403,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 22,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooDecideDeviceConstMeta,
         argValues: [that, id, approve],
@@ -1384,13 +1442,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 23,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooDecideJoinRequestConstMeta,
         argValues: [that, id, accept],
@@ -1424,13 +1482,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 24,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooDeleteDatabaseConstMeta,
         argValues: [that, db, unsentToo],
@@ -1464,13 +1522,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 25,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooDeleteDocConstMeta,
         argValues: [that, db, id],
@@ -1501,13 +1559,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 26,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooDeleteTenantConstMeta,
         argValues: [that, anyway],
@@ -1531,7 +1589,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1560,13 +1618,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 27,
+            funcId: 28,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_device,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooDevicesConstMeta,
         argValues: [that],
@@ -1599,13 +1657,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 28,
+            funcId: 29,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooDiscardDraftConstMeta,
         argValues: [that, draft, db, docs],
@@ -1638,13 +1696,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 29,
+            funcId: 30,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooDocConstMeta,
         argValues: [that, db, id],
@@ -1679,13 +1737,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 31,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooDocAfterConstMeta,
         argValues: [that, db, id, change],
@@ -1718,13 +1776,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 31,
+            funcId: 32,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooDocumentsConstMeta,
         argValues: [that, db, request],
@@ -1757,13 +1815,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 32,
+            funcId: 33,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooDraftChangesConstMeta,
         argValues: [that, draft, db],
@@ -1798,13 +1856,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 33,
+            funcId: 34,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooDraftDiffConstMeta,
         argValues: [that, draft, db, id],
@@ -1831,13 +1889,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 34,
+            funcId: 35,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooDraftsConstMeta,
         argValues: [that],
@@ -1872,13 +1930,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 35,
+            funcId: 36,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooEditDocConstMeta,
         argValues: [that, db, id, steps, since],
@@ -1911,13 +1969,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 36,
+            funcId: 37,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooExportDocsConstMeta,
         argValues: [that, db, docs],
@@ -1952,13 +2010,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 37,
+            funcId: 38,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooFileConstMeta,
         argValues: [that, db, id, file],
@@ -1997,13 +2055,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 38,
+            funcId: 39,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooFileRangeConstMeta,
         argValues: [that, db, id, file, start, end],
@@ -2036,13 +2094,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 39,
+            funcId: 40,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooFilesConstMeta,
         argValues: [that, db, id],
@@ -2054,6 +2112,52 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiMindooFilesConstMeta => const TaskConstMeta(
     debugName: "Mindoo_files",
     argNames: ["that", "db", "id"],
+  );
+
+  @override
+  Stream<String> crateApiMindooFollowLive({
+    required Mindoo that,
+    required String name,
+    required String db,
+    String? key,
+  }) {
+    final messages = RustStreamSink<String>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMindoo(
+              that,
+              serializer,
+            );
+            sse_encode_String(name, serializer);
+            sse_encode_String(db, serializer);
+            sse_encode_opt_String(key, serializer);
+            sse_encode_StreamSink_String_Sse(messages, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 41,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiMindooFollowLiveConstMeta,
+          argValues: [that, name, db, key, messages],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return messages.stream;
+  }
+
+  TaskConstMeta get kCrateApiMindooFollowLiveConstMeta => const TaskConstMeta(
+    debugName: "Mindoo_follow_live",
+    argNames: ["that", "name", "db", "key", "messages"],
   );
 
   @override
@@ -2076,7 +2180,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 40,
+              funcId: 42,
               port: port_,
             );
           },
@@ -2121,13 +2225,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 41,
+            funcId: 43,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooHistoryConstMeta,
         argValues: [that, db, id, from, limit],
@@ -2160,13 +2264,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 42,
+            funcId: 44,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooImportDocsConstMeta,
         argValues: [that, db, archive],
@@ -2201,13 +2305,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 43,
+            funcId: 45,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooInviteConstMeta,
         argValues: [that, label, days, person],
@@ -2231,7 +2335,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -2260,13 +2364,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 45,
+            funcId: 47,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooIsApprovedConstMeta,
         argValues: [that],
@@ -2288,7 +2392,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -2317,13 +2421,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 47,
+            funcId: 49,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_join_request,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooJoinRequestsConstMeta,
         argValues: [that],
@@ -2350,13 +2454,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 48,
+            funcId: 50,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooLabelConstMeta,
         argValues: [that],
@@ -2385,13 +2489,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 49,
+            funcId: 51,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooManageConstMeta,
         argValues: [that, request],
@@ -2419,14 +2523,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 50,
+            funcId: 52,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData:
               sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMindoo,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooOpenConstMeta,
         argValues: [dir, password],
@@ -2461,14 +2565,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 51,
+            funcId: 53,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData:
               sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileReader,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooOpenFileConstMeta,
         argValues: [that, db, id, file],
@@ -2495,13 +2599,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 52,
+            funcId: 54,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_own_device,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooOwnDevicesConstMeta,
         argValues: [that],
@@ -2526,13 +2630,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 53,
+            funcId: 55,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooPauseConstMeta,
         argValues: [that],
@@ -2565,13 +2669,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 54,
+            funcId: 56,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooPublishConstMeta,
         argValues: [that, url, user, password],
@@ -2604,13 +2708,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 55,
+            funcId: 57,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooQueryConstMeta,
         argValues: [that, db, query],
@@ -2641,13 +2745,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 56,
+            funcId: 58,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_join_request,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooReadRequestConstMeta,
         argValues: [that, text],
@@ -2682,13 +2786,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 57,
+            funcId: 59,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooRemoveFileConstMeta,
         argValues: [that, db, id, file],
@@ -2719,13 +2823,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 58,
+            funcId: 60,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooRemoveOwnDeviceConstMeta,
         argValues: [that, id],
@@ -2761,13 +2865,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 59,
+            funcId: 61,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooRestoreDocConstMeta,
         argValues: [that, db, id, change],
@@ -2804,13 +2908,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 60,
+            funcId: 62,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooSaveFileConstMeta,
         argValues: [that, db, id, file, path],
@@ -2845,13 +2949,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 61,
+            funcId: 63,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooSearchConstMeta,
         argValues: [that, db, words, limit],
@@ -2875,7 +2979,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
@@ -2910,13 +3014,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 63,
+            funcId: 65,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooSetFieldsConstMeta,
         argValues: [that, db, config],
@@ -2949,13 +3053,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 64,
+            funcId: 66,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooSetSearchConstMeta,
         argValues: [that, db, config],
@@ -2988,13 +3092,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 65,
+            funcId: 67,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooStartDirectConstMeta,
         argValues: [that, reach, label],
@@ -3021,7 +3125,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 66,
+            funcId: 68,
             port: port_,
           );
         },
@@ -3061,7 +3165,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 67,
+              funcId: 69,
               port: port_,
             );
           },
@@ -3093,7 +3197,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -3130,13 +3234,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 69,
+            funcId: 71,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooTextConstMeta,
         argValues: [that, db, id, field],
@@ -3169,13 +3273,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 70,
+            funcId: 72,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooUndeleteDocConstMeta,
         argValues: [that, db, id],
@@ -3190,6 +3294,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<String> crateApiMindooUndeleteDocs({
+    required Mindoo that,
+    required String db,
+    required String ids,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMindoo(
+            that,
+            serializer,
+          );
+          sse_encode_String(db, serializer);
+          sse_encode_String(ids, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 73,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_mindoo_exception,
+        ),
+        constMeta: kCrateApiMindooUndeleteDocsConstMeta,
+        argValues: [that, db, ids],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMindooUndeleteDocsConstMeta => const TaskConstMeta(
+    debugName: "Mindoo_undelete_docs",
+    argNames: ["that", "db", "ids"],
+  );
+
+  @override
   void crateApiMindooUnfollow({required Mindoo that, required String name}) {
     return handler.executeSync(
       SyncTask(
@@ -3200,7 +3343,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(name, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -3239,13 +3382,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 72,
+            funcId: 75,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooUpdateDocConstMeta,
         argValues: [that, db, id, fields],
@@ -3280,13 +3423,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 73,
+            funcId: 76,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooViewConstMeta,
         argValues: [that, db, design, page],
@@ -3313,13 +3456,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 74,
+            funcId: 77,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_own_device,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooWaitingDevicesConstMeta,
         argValues: [that],
@@ -3355,14 +3498,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 75,
+            funcId: 78,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData:
               sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerViewWalk,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooWalkConstMeta,
         argValues: [that, db, design, options],
@@ -3398,7 +3541,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 76,
+              funcId: 79,
               port: port_,
             );
           },
@@ -3444,7 +3587,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 77,
+              funcId: 80,
               port: port_,
             );
           },
@@ -3490,7 +3633,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 78,
+              funcId: 81,
               port: port_,
             );
           },
@@ -3535,14 +3678,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 79,
+            funcId: 82,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData:
               sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWriter,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiMindooWriteFileConstMeta,
         argValues: [that, db, id, name, mimeType],
@@ -3573,13 +3716,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 80,
+            funcId: 83,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiViewWalkAskConstMeta,
         argValues: [that, request],
@@ -3613,13 +3756,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 81,
+            funcId: 84,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiAskToJoinConstMeta,
         argValues: [dir, link, name, password, device],
@@ -3643,13 +3786,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 82,
+            funcId: 85,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiDeleteAtConstMeta,
         argValues: [dir],
@@ -3677,14 +3820,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 83,
+            funcId: 86,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData:
               sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMindoo,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiEnterConstMeta,
         argValues: [dir, password, server],
@@ -3708,13 +3851,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 84,
+            funcId: 87,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiGuestConstMeta,
         argValues: [request],
@@ -3733,7 +3876,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(dir, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 88)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -3769,14 +3912,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 86,
+            funcId: 89,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData:
               sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMindoo,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiRecoverConstMeta,
         argValues: [dir, password, device, help, server],
@@ -3808,13 +3951,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 87,
+            funcId: 90,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiRequestToJoinConstMeta,
         argValues: [dir, name, password, device],
@@ -3835,7 +3978,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(dir, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 88)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 91)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_u_32,
@@ -3865,13 +4008,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 89,
+            funcId: 92,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiSetStorageConstMeta,
         argValues: [dir, storage],
@@ -3895,13 +4038,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 90,
+            funcId: 93,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiWaitingCodeConstMeta,
         argValues: [dir],
@@ -3923,13 +4066,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 91,
+            funcId: 94,
             port: port_,
           );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
         constMeta: kCrateApiWaitingRequestConstMeta,
         argValues: [dir],
@@ -4088,6 +4231,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<String> dco_decode_StreamSink_String_Sse(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
   RustStreamSink<bool> dco_decode_StreamSink_bool_Sse(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     throw UnimplementedError();
@@ -4120,6 +4269,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMindoo(
       raw,
     );
+  }
+
+  @protected
+  double dco_decode_box_autoadd_f_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
   }
 
   @protected
@@ -4245,6 +4400,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MindooException dco_decode_mindoo_exception(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return MindooException(
+      message: dco_decode_String(arr[0]),
+      kindName: dco_decode_String(arr[1]),
+      wait: dco_decode_opt_box_autoadd_f_64(arr[2]),
+      attemptsLeft: dco_decode_opt_box_autoadd_u_32(arr[3]),
+      isLocked: dco_decode_bool(arr[4]),
+    );
+  }
+
+  @protected
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
@@ -4261,6 +4431,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         : dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMindoo(
             raw,
           );
+  }
+
+  @protected
+  double? dco_decode_opt_box_autoadd_f_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_f_64(raw);
   }
 
   @protected
@@ -4530,6 +4706,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<String> sse_decode_StreamSink_String_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
   RustStreamSink<bool> sse_decode_StreamSink_bool_Sse(
     SseDeserializer deserializer,
   ) {
@@ -4567,6 +4751,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return (sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMindoo(
       deserializer,
     ));
+  }
+
+  @protected
+  double sse_decode_box_autoadd_f_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_f_64(deserializer));
   }
 
   @protected
@@ -4730,6 +4920,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MindooException sse_decode_mindoo_exception(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_message = sse_decode_String(deserializer);
+    var var_kindName = sse_decode_String(deserializer);
+    var var_wait = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_attemptsLeft = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_isLocked = sse_decode_bool(deserializer);
+    return MindooException(
+      message: var_message,
+      kindName: var_kindName,
+      wait: var_wait,
+      attemptsLeft: var_attemptsLeft,
+      isLocked: var_isLocked,
+    );
+  }
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -4751,6 +4958,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       return (sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMindoo(
         deserializer,
       ));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_f_64(deserializer));
     } else {
       return null;
     }
@@ -5058,6 +5276,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_StreamSink_String_Sse(
+    RustStreamSink<String> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_mindoo_exception,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_StreamSink_bool_Sse(
     RustStreamSink<bool> self,
     SseSerializer serializer,
@@ -5067,7 +5302,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       self.setupAndSerialize(
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
       ),
       serializer,
@@ -5084,7 +5319,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       self.setupAndSerialize(
         codec: SseCodec(
           decodeSuccessData: sse_decode_sync_event,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_mindoo_exception,
         ),
       ),
       serializer,
@@ -5114,6 +5349,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       self,
       serializer,
     );
+  }
+
+  @protected
+  void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_f_64(self, serializer);
   }
 
   @protected
@@ -5264,6 +5505,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_mindoo_exception(
+    MindooException self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.message, serializer);
+    sse_encode_String(self.kindName, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.wait, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.attemptsLeft, serializer);
+    sse_encode_bool(self.isLocked, serializer);
+  }
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -5287,6 +5541,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         self,
         serializer,
       );
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_f_64(self, serializer);
     }
   }
 
@@ -5558,6 +5822,13 @@ class MindooImpl extends RustOpaque implements Mindoo {
     update: update,
   );
 
+  Future<String> changeDocs({required String db, required String updates}) =>
+      RustLib.instance.api.crateApiMindooChangeDocs(
+        that: this,
+        db: db,
+        updates: updates,
+      );
+
   Future<void> changePassword({required String old, required String new_}) =>
       RustLib.instance.api.crateApiMindooChangePassword(
         that: this,
@@ -5744,6 +6015,19 @@ class MindooImpl extends RustOpaque implements Mindoo {
   Future<String> files({required String db, required String id}) =>
       RustLib.instance.api.crateApiMindooFiles(that: this, db: db, id: id);
 
+  /// What others send to whoever uses this database right now, each a JSON object with `from`, `kind`, `data` and `at`.
+  /// `documents` sends it.
+  Stream<String> followLive({
+    required String name,
+    required String db,
+    String? key,
+  }) => RustLib.instance.api.crateApiMindooFollowLive(
+    that: this,
+    name: name,
+    db: db,
+    key: key,
+  );
+
   /// Tells when it is time for `syncNow`: something is new on the server, or the connection is
   /// back.
   Stream<bool> followServer({required String name}) =>
@@ -5929,6 +6213,13 @@ class MindooImpl extends RustOpaque implements Mindoo {
       .instance
       .api
       .crateApiMindooUndeleteDoc(that: this, db: db, id: id);
+
+  Future<String> undeleteDocs({required String db, required String ids}) =>
+      RustLib.instance.api.crateApiMindooUndeleteDocs(
+        that: this,
+        db: db,
+        ids: ids,
+      );
 
   void unfollow({required String name}) =>
       RustLib.instance.api.crateApiMindooUnfollow(that: this, name: name);

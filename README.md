@@ -4,7 +4,7 @@ MindooDB is a database that people share: documents and files that are on the de
 through a server that cannot read them. This package has all of it for Flutter and Dart, with its own small library inside. No other
 program has to run on the device, and no account with anybody is needed.
 
-> **Early version.** Version 0.0.8 is for trying it out. Names may still change.
+> **Early version.** Version 0.0.9 is for trying it out. Names may still change.
 
 MindooDB has the [Apache License 2.0](LICENSE): apps with it can be sold, and need not be open. `THIRD-PARTY.txt` has the licences of what is
 built in, such as SQLCipher. Apps have to show these to people, usually on a page "Licences".
@@ -18,7 +18,7 @@ dependencies:
   mindoodb:
     git:
       url: https://github.com/klehmann/mindoodb-sdk-flutter
-      ref: 0.0.8
+      ref: 0.0.9
 ```
 
 The library for each platform is in the package and gets into the app by
@@ -55,11 +55,11 @@ cd example && flutter run
 
 An error inside of the library names its place in the source and comes to the app as a `PanicException`. Something worse, such as too little memory, ends the
 app, and the report of the phone has only addresses of this library. The files that turn them into functions and lines are at the
-[release](https://github.com/klehmann/mindoodb-sdk-flutter/releases/tag/0.0.8):
+[release](https://github.com/klehmann/mindoodb-sdk-flutter/releases/tag/0.0.9):
 
-- **iOS:** `mindoodb-flutter-0.0.8-dSYMs.zip`. Give them to Crashlytics, Sentry or whoever collects your reports. For Xcode, put those of the
+- **iOS:** `mindoodb-flutter-0.0.9-dSYMs.zip`. Give them to Crashlytics, Sentry or whoever collects your reports. For Xcode, put those of the
   platform into the folder `dSYMs` of the archive before you upload the app.
-- **Android:** `mindoodb-flutter-0.0.8-native-debug-symbols.zip`. Upload it for the version of your app in the Play Console (App bundle
+- **Android:** `mindoodb-flutter-0.0.9-native-debug-symbols.zip`. Upload it for the version of your app in the Play Console (App bundle
   explorer › Downloads › Native debug symbols), or ask for
   one address: `llvm-symbolizer --obj=arm64-v8a/libmindoodb_dart.so 0x11c520c`, a tool of the NDK.
 

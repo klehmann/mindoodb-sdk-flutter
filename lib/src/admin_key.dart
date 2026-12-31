@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'administration.dart';
 import 'rust/api.dart' as rust;
 import 'database.dart' show Json;
+import 'tenant.dart' show follow;
 
 /// What a device can do as administrator.
 enum AdminAccess {
@@ -97,6 +100,31 @@ class AdminKey {
   /// Asks the other devices of the person to open the key here. They show the [reason]. After a `sync` there and one
   /// here, [state] has the answer. Nobody answers after ten minutes.
   Future<void> ask(String reason) => manage(_core, 'askForAdminKey', {'reason': reason});
+
+  /// The same, and waits for the answer, for at most [timeout]: after ten minutes nobody can answer any more. No `sync` is
+  /// needed here. `access` is `open` if the person agreed, `refused` if not, and `asked` if nobody has answered. The other
+  /// device has to learn of it, see [requests].
+  Future<AdminKeyState> askAndWait(String reason, {Duration timeout = const Duration(minutes: 10)}) async {
+    final end = DateTime.now().add(timeout);
+    await manage(_core, 'askForAdminKey', {'reason': reason, 'waits': true});
+    var isNew = Completer<void>();
+    // Without a server the answer comes directly from the other device.
+    final news = follow(_core, (name) => _core.followServer(name: name)).listen((_) {
+      if (!isNew.isCompleted) isNew.complete();
+    }, onError: (_) {});
+    try {
+      while (true) {
+        isNew = Completer<void>();
+        final state = AdminKeyState._(await manage(_core, 'adminAnswer') as Json);
+        final left = end.difference(DateTime.now());
+        if (state.access != AdminAccess.asked || left <= Duration.zero) return state;
+        const check = Duration(seconds: 10);
+        await isNew.future.timeout(left < check ? left : check, onTimeout: () {});
+      }
+    } finally {
+      await news.cancel();
+    }
+  }
 
   /// Opens the key with the code of the sheet.
   Future<void> open(String code) => manage(_core, 'openAdminKey', {'code': code});

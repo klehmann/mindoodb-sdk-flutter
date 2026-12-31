@@ -17,12 +17,15 @@ import 'rust/frb_generated.dart';
 
 int _names = 0;
 
+/// A new one for each.
+String nameOfStream() => '${_names++}';
+
 /// Changes that [start] tells about, as long as somebody listens. With [andNow] also one at the
 /// beginning, after which none is missed.
 Stream<void> follow(rust.Mindoo core, Stream<bool> Function(String name) start, {bool andNow = false}) {
   late final StreamController<void> out;
   StreamSubscription<bool>? changes;
-  final name = '${_names++}';
+  final name = nameOfStream();
   out = StreamController<void>(
     onListen: () => changes = start(name).listen((changed) => changed || andNow ? out.add(null) : null, onError: out.addError),
     onCancel: () {
@@ -180,7 +183,7 @@ class Tenant {
       if (event.progress case final progress?) onProgress?.call(progress);
       if (event.done case final result?) return result;
     }
-    throw StateError('the sync broke off');
+    throw const rust.MindooException(message: 'the sync broke off', kindName: 'other', isLocked: false);
   }
 
   /// Ends the [sync] that is running soon. The next one goes on from there.
